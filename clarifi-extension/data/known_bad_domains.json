@@ -1,0 +1,13 @@
+{
+  "domains": [
+    "claim-rewards-now.example",
+    "secure-login-verify.example",
+    "free-iphone-winner.example",
+    "billing-update-alert.example",
+    "secure-billing-update.top",
+    "captcha-check-random1234.click",
+    "evil-payments.example",
+    "chase-secure-verify-login.example",
+    "paypal-secure-wallet.example"
+  ]
+}

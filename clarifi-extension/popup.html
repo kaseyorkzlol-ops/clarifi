@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ClariFi</title>
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <div class="popup">
+    <header class="popup-header">
+      <div class="brand">
+        <svg width="20" height="20" viewBox="0 0 48 48" fill="none" xmlns="http://www.w3.org/2000/svg">
+          <path d="M24 4L6 15v13C6 38 13 44 24 46c11-2 18-8 18-18V15L24 4z" stroke="#4fc3f7" stroke-width="3" stroke-linejoin="round"/>
+          <circle cx="24" cy="29" r="5" fill="#4fc3f7"/>
+          <line x1="24" y1="16" x2="24" y2="25" stroke="#4fc3f7" stroke-width="3" stroke-linecap="round"/>
+        </svg>
+        <span class="brand-name">ClariFi</span>
+      </div>
+      <div class="domain-pill" id="domain-pill">Loading...</div>
+    </header>
+
+    <div class="score-section" id="score-section">
+      <div class="score-wrap">
+        <svg class="score-ring-svg" viewBox="0 0 80 80" width="80" height="80">
+          <circle class="ring-bg" cx="40" cy="40" r="34" stroke-width="6"/>
+          <circle class="ring-fill" id="ring-fill" cx="40" cy="40" r="34" stroke-width="6"
+            stroke-dasharray="213.6" stroke-dashoffset="213.6"
+            stroke-linecap="round" transform="rotate(-90 40 40)"/>
+        </svg>
+        <div class="score-num" id="score-num">-</div>
+      </div>
+      <div class="score-meta">
+        <div class="risk-badge" id="risk-badge">Scanning...</div>
+        <div class="score-desc" id="score-desc">Watching for risky click and input moments.</div>
+        <div class="scam-type" id="scam-type">Waiting for intent signal</div>
+      </div>
+    </div>
+
+    <nav class="tab-nav" role="tablist">
+      <button class="tab active" data-panel="flags" role="tab">Intent</button>
+      <button class="tab" data-panel="signals" role="tab">Signals</button>
+      <button class="tab" data-panel="actions" role="tab">Actions</button>
+      <button class="tab" data-panel="audit" role="tab">Audit</button>
+      <button class="tab" data-panel="ai" role="tab">AI</button>
+      <button class="tab" data-panel="settings" role="tab">Settings</button>
+    </nav>
+
+    <div class="panels">
+      <div class="panel active" id="panel-flags">
+        <div class="flag-list" id="flag-list">
+          <div class="empty-state">Waiting for scan results...</div>
+        </div>
+      </div>
+
+      <div class="panel" id="panel-signals">
+        <div class="signal-list" id="signal-list">
+          <div class="empty-state">No signal data yet.</div>
+        </div>
+      </div>
+
+      <div class="panel" id="panel-actions">
+        <div class="action-list" id="action-list">
+          <div class="empty-state">Complete a scan to see recommendations.</div>
+        </div>
+        <div class="feedback-row">
+          <button class="btn-ghost" id="btn-feedback-safe">Looks safe</button>
+          <button class="btn-ghost" id="btn-feedback-helpful">Helpful warning</button>
+          <button class="btn-report" id="btn-feedback-false">False alarm</button>
+          <button class="btn-report" id="btn-feedback-missed">Missed scam</button>
+        </div>
+      </div>
+
+      <div class="panel" id="panel-audit">
+        <div class="audit-list" id="audit-list">
+          <div class="empty-state">No high-risk clicks or overrides logged yet.</div>
+        </div>
+      </div>
+
+      <div class="panel" id="panel-ai">
+        <div class="ai-card" id="ai-card">
+          <div class="empty-state">AI scan is optional. Use it for deeper explanation after the fast local shield runs.</div>
+        </div>
+        <button class="btn-primary full" id="btn-ai-scan">Run AI scan</button>
+      </div>
+
+      <div class="panel" id="panel-settings">
+        <div class="plan-status" id="plan-status">Plan: checking...</div>
+        <label class="setting-toggle">
+          <span>
+            <strong>AI explanation scan</strong>
+            <small>Calls your Vercel endpoint from the service worker only.</small>
+          </span>
+          <input id="setting-ai-enabled" type="checkbox">
+        </label>
+        <label class="setting-field">
+          <span>ClariFi backend URL</span>
+          <input id="setting-backend-url" type="url" placeholder="https://clarifihq.com">
+        </label>
+        <label class="setting-field">
+          <span>AI endpoint override</span>
+          <input id="setting-ai-endpoint" type="url" placeholder="Optional: https://clarifihq.com/api/analyze">
+        </label>
+        <label class="setting-field">
+          <span>Google Safe Browsing API key</span>
+          <input id="setting-safe-key" type="password" placeholder="Stored locally in Chrome">
+        </label>
+        <label class="setting-field">
+          <span>Supabase user access token</span>
+          <input id="setting-user-token" type="password" placeholder="Used for Pro, blocklist, and metrics sync">
+        </label>
+        <button class="btn-primary full" id="btn-save-settings">Save settings</button>
+      </div>
+    </div>
+
+    <footer class="popup-footer">
+      <button class="btn-ghost" id="btn-mute">Mute site</button>
+      <button class="btn-ghost" id="btn-rescan">Rescan</button>
+      <button class="btn-ghost" id="btn-block">Block</button>
+      <button class="btn-report" id="btn-report">Report</button>
+    </footer>
+  </div>
+
+  <div class="toast" id="toast"></div>
+  <script src="popup.js"></script>
+</body>
+</html>
