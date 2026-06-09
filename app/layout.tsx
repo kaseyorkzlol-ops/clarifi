@@ -2,12 +2,12 @@ import type { Metadata } from "next";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "ClariFi - Scam detection that explains itself",
-  description: "ClariFi is a Chrome extension that highlights suspicious webpage elements and explains scam tactics before you click.",
+  title: "ClariFi — Think before you click",
+  description: "A privacy-conscious Chrome extension that warns before risky online actions.",
   metadataBase: new URL(process.env.NEXT_PUBLIC_SITE_URL || "https://clarifihq.com"),
   openGraph: {
-    title: "ClariFi",
-    description: "Real-time scam detection and explanation for Chrome.",
+    title: "ClariFi — Think before you click",
+    description: "A privacy-conscious Chrome extension that warns before risky online actions.",
     url: "/",
     siteName: "ClariFi",
     type: "website"
