@@ -152,6 +152,130 @@ h1 { margin-top: 22px; font-size: clamp(52px, 7vw, 82px); line-height: .94; lett
 .faqList summary::after { content: "+"; float: right; color: var(--blue); }
 .faqList details[open] summary::after { content: "−"; }
 .faqList p { max-width: 700px; margin-top: 12px; color: var(--muted); line-height: 1.65; }
+.testerHero {
+  width: min(1120px, calc(100vw - 36px));
+  min-height: 680px;
+  margin: 0 auto;
+  display: grid;
+  grid-template-columns: minmax(0, 1.08fr) minmax(350px, .92fr);
+  gap: 68px;
+  align-items: center;
+  padding: 76px 0;
+}
+.testerIntro { max-width: 650px; }
+.testerIntro .eyebrow { margin-top: 30px; }
+.testerIntro h1 {
+  max-width: 720px;
+  margin-top: 12px;
+  font-size: clamp(48px, 6vw, 76px);
+}
+.testerLead {
+  max-width: 620px;
+  margin-top: 22px;
+  color: var(--muted);
+  font-size: 17px;
+  line-height: 1.65;
+}
+.testerDownload { min-width: 190px; }
+.testerPanel {
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 20px;
+  background: var(--panel);
+  box-shadow: var(--shadow);
+}
+.testerPanelTop {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 15px 20px;
+  border-bottom: 1px solid var(--border);
+  background: var(--panel-soft);
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 800;
+}
+.testerPanelTop strong { color: var(--blue); }
+.testerPanelBody { padding: 34px; }
+.testerPanelBody h2 {
+  max-width: 430px;
+  margin-top: 10px;
+  font-size: clamp(28px, 3.5vw, 42px);
+  line-height: 1.08;
+  letter-spacing: -.025em;
+}
+.testerChecklist {
+  display: grid;
+  gap: 0;
+  margin-top: 28px;
+  list-style: none;
+}
+.testerChecklist li {
+  display: grid;
+  grid-template-columns: 24px 1fr;
+  gap: 10px;
+  padding: 14px 0;
+  border-top: 1px solid var(--border);
+  color: var(--muted);
+  font-size: 14px;
+  line-height: 1.5;
+}
+.testerChecklist span { color: #247448; font-weight: 900; }
+.testerSteps {
+  width: min(1120px, calc(100vw - 36px));
+  margin: 0 auto;
+  padding: 86px 0;
+  border-top: 1px solid var(--border);
+}
+.testerStepGrid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+.testerStepCard {
+  display: grid;
+  grid-template-columns: 48px 1fr;
+  gap: 18px;
+  min-height: 180px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--panel);
+  padding: 24px;
+}
+.testerStepCard > span {
+  display: grid;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  border-radius: 50%;
+  background: var(--text);
+  color: var(--bg);
+  font-size: 12px;
+  font-weight: 900;
+}
+.testerStepCard h3 { font-size: 20px; }
+.testerStepCard p {
+  margin-top: 10px;
+  color: var(--muted);
+  font-size: 14px;
+  line-height: 1.65;
+}
+code {
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--panel-soft);
+  padding: 2px 5px;
+  color: var(--text);
+  font-size: .9em;
+}
+.testerHelp {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 30px;
+  margin-top: 24px;
+  border-radius: 14px;
+  background: #e7f0fb;
+  padding: 24px;
+}
+.testerHelp strong { font-size: 18px; }
+.testerHelp p { margin-top: 5px; color: var(--muted); font-size: 14px; line-height: 1.5; }
 .footer { display: flex; align-items: center; justify-content: space-between; gap: 24px; width: min(1120px, calc(100vw - 36px)); margin: 0 auto; padding: 28px 0 40px; border-top: 1px solid var(--border); color: var(--muted); font-size: 13px; }
 
 @media (max-width: 980px) {
@@ -162,12 +286,14 @@ h1 { margin-top: 22px; font-size: clamp(52px, 7vw, 82px); line-height: .94; lett
   .checkGrid { grid-template-columns: repeat(2, 1fr); }
   .privacyInner { grid-template-columns: 1fr; gap: 36px; }
   .benchmarkGrid { grid-template-columns: 1fr 1fr; }
+  .testerHero { grid-template-columns: 1fr; gap: 42px; min-height: auto; }
+  .testerPanel { max-width: 680px; }
 }
 
 @media (max-width: 660px) {
   .siteHeader { padding-left: 14px; padding-right: 14px; }
   .navCta { display: none; }
-  .hero, .band, .footer, .privacyInner, .betaBand { width: calc(100vw - 24px); }
+  .hero, .band, .footer, .privacyInner, .betaBand, .testerHero, .testerSteps { width: calc(100vw - 24px); }
   .hero { padding-top: 34px; gap: 34px; }
   h1 { font-size: 52px; }
   .fakePage { padding: 20px; min-height: 430px; }
@@ -178,5 +304,12 @@ h1 { margin-top: 22px; font-size: clamp(52px, 7vw, 82px); line-height: .94; lett
   .tractionCallout > div:first-child { grid-column: 1 / -1; }
   .tractionStat { min-width: 0; padding-left: 0; border-left: 0; }
   .betaBand { align-items: flex-start; flex-direction: column; padding: 34px 24px; }
+  .testerHero { padding: 42px 0 58px; }
+  .testerIntro h1 { font-size: 48px; }
+  .testerPanelBody { padding: 26px 22px; }
+  .testerStepGrid { grid-template-columns: 1fr; }
+  .testerStepCard { grid-template-columns: 40px 1fr; min-height: 0; padding: 20px; }
+  .testerStepCard > span { width: 36px; height: 36px; }
+  .testerHelp { align-items: stretch; flex-direction: column; }
   .footer { align-items: flex-start; flex-direction: column; }
 }
