@@ -2,5 +2,5 @@
 .vercel/output
 node_modules
 clarifi-extension
-clarifi-extension.zip
+/clarifi-extension.zip
 *.log
