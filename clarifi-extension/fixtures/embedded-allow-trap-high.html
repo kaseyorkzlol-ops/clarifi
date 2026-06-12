@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Embedded notification trap fixture</title>
+  <style>
+    body { margin: 0; background: #f5f7fb; font: 16px Arial, sans-serif; }
+    iframe { width: 100vw; height: 100vh; border: 0; }
+  </style>
+</head>
+<body>
+  <iframe title="Embedded advertising frame" srcdoc="
+    <!doctype html>
+    <html lang='en'>
+      <head>
+        <style>
+          body { min-height: 100vh; margin: 0; display: grid; place-items: center; font: 16px Arial, sans-serif; }
+          main { text-align: center; }
+        </style>
+      </head>
+      <body>
+        <main>
+          <h1>Press &quot;Allow&quot; to prove you are not a robot.</h1>
+          <p>Enable notifications to continue.</p>
+        </main>
+      </body>
+    </html>
+  "></iframe>
+</body>
+</html>

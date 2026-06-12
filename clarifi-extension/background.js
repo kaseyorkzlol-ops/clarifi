@@ -6,6 +6,7 @@ importScripts("vendor/tldts.min.js", "scoring.js");
 const tabResults = new Map();
 const linkIntentResults = new Map();
 const tabScanGenerations = new Map();
+const tabFrameRiskUntil = new Map();
 let knownBadDomainsCache = null;
 let personalBlocklistCache = null;
 const domainReputationCache = new Map();
@@ -650,7 +651,30 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   if (msg.type === "SCAN_RESULT") {
     const tabId = sender.tab?.id;
     if (!tabId) return false;
+    if ((sender.frameId || 0) !== 0) return false;
+    if ((tabFrameRiskUntil.get(tabId) || 0) > Date.now() && msg.data?.level !== "High") return false;
     storeScanResult(tabId, msg.data).catch((error) => console.warn("[ClariFi] Failed to store scan result", error));
+    return false;
+  }
+
+  if (msg.type === "FRAME_RISK") {
+    const tabId = sender.tab?.id;
+    if (!tabId || (sender.frameId || 0) === 0 || !ClariFiScoring.shouldIntervenePage(msg.data)) return false;
+    const frameResult = {
+      ...msg.data,
+      frameUrl: msg.data.frameUrl || sender.url || msg.data.url,
+      sourceUrl: sender.tab?.url || "",
+      frameSource: true,
+      scanStatus: "complete",
+      timestamp: Date.now(),
+    };
+    tabFrameRiskUntil.set(tabId, Date.now() + 15000);
+    storeScanResult(tabId, frameResult).catch((error) => console.warn("[ClariFi] Failed to store frame risk", error));
+    chrome.tabs.sendMessage(tabId, { type: "SHOW_FRAME_RISK", data: frameResult }, { frameId: 0 }, () => {
+      if (chrome.runtime.lastError) {
+        console.debug("[ClariFi] Could not relay embedded-frame warning", chrome.runtime.lastError.message);
+      }
+    });
     return false;
   }
 
@@ -658,6 +682,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     const tabId = sender.tab?.id;
     if (!tabId) return false;
     tabScanGenerations.set(tabId, Date.now() * 1000);
+    tabFrameRiskUntil.delete(tabId);
     removeStoredTabResult(tabId);
     chrome.action.setBadgeText({ text: "", tabId });
     return false;

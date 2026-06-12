@@ -469,7 +469,7 @@
       [/gift card|wire transfer|zelle|cash app|venmo|bitcoin|crypto|wallet|seed phrase|recovery phrase/i, "irreversible-payment", "Irreversible payment request", "The page asks for gift cards, wire transfer, crypto, wallet, seed phrase, or peer-to-peer payment.", 32],
       [/password|passcode|one[-\s]?time code|otp|security code|social security|\bssn\b|card number|\bcvv\b|routing number/i, "sensitive-data", "Sensitive data request", "The page requests credentials, security codes, identity data, or payment details.", 28],
       [/(?:download|install)(?: the)? (?:vpn|extension|update|player|codec|browser update).{0,45}(?:continue|watch|open|access|secure|protect)|(?:download|install) (?:required|now).{0,35}(?:continue|secure|protect)|(?:browser|video|player|chrome) (?:is )?(?:outdated|obsolete|needs? an? update)/i, "forced-download-ad", "Forced software download", "The page makes installing software or an update a condition for continuing or staying safe.", 38],
-      [/(?:virus|malware) detected|(?:device|computer|browser) infected|browser locked|security scan required|(?:microsoft|apple|chrome) support/i, "scareware-popup", "Scareware security claim", "The popup imitates a security warning to push a download, support call, or other action.", 38],
+      [/(?:virus|malware) detected|(?:device|computer|browser) infected|infected with (?:a )?(?:virus|viruses|malware)|under (?:a )?(?:virus|malware|security) threat|compromised websites?|browser locked|security scan required|(?:microsoft|apple|chrome|mcafee|norton) (?:security|support|warning)/i, "scareware-popup", "Scareware security claim", "The popup imitates a security warning to push a scan, download, support call, or other action.", 38],
     ];
 
     checks.forEach(([rx, type, label, detail, weight]) => {
@@ -515,8 +515,8 @@
     const hasPhone = /(?:\+?1[-.\s]?)?\(?\d{3}\)?[-.\s]\d{3}[-.\s]\d{4}/.test(text);
     const hasRemoteAccess = /remote access|remote desktop|anydesk|teamviewer|screen share|give us access|support session/i.test(text);
     const hasPaymentPressure = /gift card|wire transfer|bank transfer|crypto|bitcoin|payment app|zelle|cash app|venmo|refund fee/i.test(text);
-    const hasForcedAction = /download the vpn|download now|required download|download .{0,28}(?:update|player|vpn|extension).{0,32}(?:continue|protect|secure)|install .{0,24}(?:extension|update|player|vpn)|call (?:now|support)|click allow|enable notifications|continue to (?:watch|browse|download|open)|unlock content/i.test(text);
-    const hasSecurityClaim = /virus|malware|infected|security (?:warning|alert|scan|issue)|browser locked|not private|unsafe|vpn/i.test(text);
+    const hasForcedAction = /download the vpn|download now|required download|download .{0,28}(?:update|player|vpn|extension).{0,32}(?:continue|protect|secure)|install .{0,24}(?:extension|update|player|vpn)|run (?:a )?(?:quick|security|virus|malware) scan|scan (?:now|your (?:device|computer|pc))|remove (?:the )?(?:virus|malware)|clean (?:now|your (?:device|computer|pc))|call (?:now|support)|click allow|enable notifications|continue to (?:watch|browse|download|open)|unlock content/i.test(text);
+    const hasSecurityClaim = /virus|viruses|malware|infected|under (?:a )?(?:virus|malware|security) threat|compromised websites?|security (?:warning|alert|scan|issue)|safety warning|browser locked|not private|unsafe|vpn/i.test(text);
 
     if (overlayLike && (hasSecurityClaim || hasForcedAction)) {
       signals.push(makeSignal(

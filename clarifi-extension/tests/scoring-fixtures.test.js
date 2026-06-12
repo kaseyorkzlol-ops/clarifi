@@ -755,6 +755,15 @@ const remoteSupportScareware = scoring.scorePredatoryPopup({
 });
 assert.equal(remoteSupportScareware.level, "High", `remote-access scareware expected High, got ${remoteSupportScareware.level} (${remoteSupportScareware.score})`);
 
+const fakeMcAfeeScan = scoring.scorePredatoryPopup({
+  localText: "McAfee Safety warning! You might have browsed to compromised websites infected with viruses. Your computer might currently be under virus threat. Run Quick Scan.",
+  overlayLike: true,
+  weakDismissal: true,
+});
+assert.equal(fakeMcAfeeScan.level, "High", `fake antivirus quick-scan prompt expected High, got ${fakeMcAfeeScan.level} (${fakeMcAfeeScan.score})`);
+assert.equal(fakeMcAfeeScan.primaryRisk.title, "Scareware or Fake Support Prompt", "fake antivirus prompt should explain the scareware risk");
+assert.equal(scoring.shouldIntervenePage(fakeMcAfeeScan), true, "fake antivirus quick-scan prompt should activate the intervention shield");
+
 const normalDownloadModal = scoring.scorePredatoryPopup({
   localText: "Download our browser extension securely. Close",
   overlayLike: true,
@@ -772,6 +781,12 @@ const officialDownload = scoring.scorePage({
 assert.equal(officialDownload.level, "Low", "trusted official download page without pressure must remain Low");
 
 const backgroundSource = fs.readFileSync(path.join(__dirname, "..", "background.js"), "utf8");
+const manifest = JSON.parse(fs.readFileSync(path.join(__dirname, "..", "manifest.json"), "utf8"));
+assert.equal(manifest.content_scripts[0].all_frames, true, "content detector must run inside embedded scam frames");
+assert.equal(manifest.content_scripts[0].match_about_blank, true, "about:blank ad frames must inherit detection");
+assert.equal(manifest.content_scripts[0].match_origin_as_fallback, true, "origin-created frames must inherit detection");
+assert.match(backgroundSource, /msg\.type === "FRAME_RISK"/, "background must accept decisive embedded-frame findings");
+assert.match(backgroundSource, /frameId:\s*0/, "embedded-frame findings must be relayed to the top frame");
 const scoreLinkIntentStart = backgroundSource.indexOf("async function scoreLinkIntent");
 const scoreLinkIntentEnd = backgroundSource.indexOf("function getStorage", scoreLinkIntentStart);
 const scoreLinkIntentSource = scoreLinkIntentStart >= 0 && scoreLinkIntentEnd > scoreLinkIntentStart

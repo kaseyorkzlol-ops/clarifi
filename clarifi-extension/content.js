@@ -1,6 +1,7 @@
 // ClariFi content.js - pre-click and high-risk action protection.
 
 (function () {
+  const IS_TOP_FRAME = window === window.top;
   const SENSITIVE_FORM_FIELDS = [
     /social\s*security/i,
     /\bssn\b/i,
@@ -466,7 +467,11 @@
     return (fixedOrSticky || semanticModal) && (highZ || semanticModal) && (areaRatio > 0.08 || centeredModal);
   }
 
-  function collectPopupCandidates() {
+  function hasScarewareActionPattern(text) {
+    return /(?:virus|viruses|malware|infected|virus threat|compromised websites?|security warning|safety warning).{0,220}(?:run (?:a )?(?:quick|security|virus) scan|scan now|download|install|remove|clean|call)|(?:run (?:a )?(?:quick|security|virus) scan|scan now|download|install|remove|clean|call).{0,220}(?:virus|viruses|malware|infected|virus threat|compromised websites?|security warning|safety warning)/i.test(text);
+  }
+
+  function collectPopupCandidates({ sparsePage = false } = {}) {
     const candidates = new Set();
     document.querySelectorAll("[role='dialog'],dialog,.modal,.popup,.overlay,.interstitial,[aria-modal='true'],[class*='modal'],[class*='popup'],[class*='overlay']").forEach((el) => {
       if (!isClariFiUiElement(el) && !isDemoOrExampleElement(el)) candidates.add(el);
@@ -474,9 +479,14 @@
     [...(document.body?.children || [])].forEach((el) => {
       if (isOverlayLikeElement(el)) candidates.add(el);
     });
+    if (sparsePage && document.body) {
+      const bodyText = evidenceText(document.body, 1800);
+      if (hasScarewareActionPattern(bodyText)) candidates.add(document.body);
+    }
     return [...candidates].filter((el) => {
       const text = visibleText(el);
-      return text.length >= 12 && isOverlayLikeElement(el) && /allow|robot|notification|vpn|download|virus|malware|infected|support|remote access|call now|gift card|wire transfer|crypto|browser locked|security warning/i.test(text);
+      const sparseScareware = sparsePage && el === document.body && hasScarewareActionPattern(text);
+      return text.length >= 12 && (isOverlayLikeElement(el) || sparseScareware) && /allow|robot|notification|vpn|download|virus|viruses|malware|infected|support|remote access|call now|gift card|wire transfer|crypto|browser locked|security warning|safety warning|quick scan/i.test(text);
     }).slice(0, 8);
   }
 
@@ -531,7 +541,7 @@
     const flags = [];
     const popupSignals = [];
     const popupTexts = [];
-    collectPopupCandidates().forEach((el) => {
+    collectPopupCandidates({ sparsePage }).forEach((el) => {
       const text = visibleText(el).slice(0, 1400);
       popupTexts.push(text);
       const score = ClariFiScoring.scorePredatoryPopup({
@@ -627,7 +637,19 @@
         ? "Do not click Allow or enable browser notifications. Real CAPTCHA checks do not need notification permission."
         : "Do not download software or accept a security prompt from this popup. Close the tab and navigate directly to the official site if needed.",
     };
-    if (ClariFiScoring.shouldIntervenePage(interventionResult)) {
+    if (ClariFiScoring.shouldIntervenePage(interventionResult) && !IS_TOP_FRAME) {
+      chrome.runtime.sendMessage({
+        type: "FRAME_RISK",
+        data: {
+          ...interventionResult,
+          frameUrl: location.href,
+          frameSource: true,
+        },
+      });
+      activePageIntervention = null;
+      document.getElementById("clarifi-danger-frame")?.remove();
+      document.getElementById("clarifi-page-warning")?.remove();
+    } else if (ClariFiScoring.shouldIntervenePage(interventionResult)) {
       activePageIntervention = interventionResult;
       const interventionKey = `${location.href}|${interventionResult.scamType}|${interventionResult.score}`;
       ensureDangerFrame();
@@ -651,7 +673,7 @@
       document.getElementById("clarifi-danger-frame")?.remove();
       document.getElementById("clarifi-page-warning")?.remove();
     }
-    chrome.runtime.sendMessage({ type: "SCAN_RESULT", data: result });
+    if (IS_TOP_FRAME) chrome.runtime.sendMessage({ type: "SCAN_RESULT", data: result });
     debugScan({
       pageType,
       passiveSurface: false,
@@ -1048,6 +1070,26 @@
 
     chrome.runtime.onMessage.addListener((msg) => {
       if (msg.type === "RUN_SCAN") scanPage();
+      if (msg.type === "SHOW_FRAME_RISK" && IS_TOP_FRAME && ClariFiScoring.shouldIntervenePage(msg.data)) {
+        const frameResult = {
+          ...msg.data,
+          url: msg.data.frameUrl || msg.data.url || location.href,
+          sourceUrl: location.href,
+          frameSource: true,
+        };
+        activePageIntervention = frameResult;
+        const interventionKey = `${frameResult.frameUrl}|${frameResult.scamType}|${frameResult.score}`;
+        ensureDangerFrame();
+        if (!pageInterventionBypassed && promptedInterventionKey !== interventionKey) {
+          promptedInterventionKey = interventionKey;
+          showDecisionModal(frameResult, () => {
+            pageInterventionBypassed = true;
+          }, {
+            cancelLabel: "Stay safe",
+            proceedLabel: "Continue anyway",
+          });
+        }
+      }
       if (msg.type === "MUTE_SITE") {
         muted = true;
         document.querySelectorAll(".clarifi-flagged").forEach((el) => el.classList.add("clarifi-muted"));
