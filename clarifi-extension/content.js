@@ -1,19 +1,6 @@
 // ClariFi content.js - pre-click and high-risk action protection.
 
 (function () {
-  const URGENCY_PATTERNS = [
-    /expires?\s+in\s+\d+/i,
-    /\d+:\d{2}\s*(remaining|left|to claim)/i,
-    /act\s+now/i,
-    /limited\s+time/i,
-    /only\s+\d+\s+left/i,
-    /claim\s+(your|reward|prize)\s+before/i,
-    /don'?t\s+miss/i,
-    /last\s+chance/i,
-    /hurry[!.]/i,
-    /urgent\s+(action|required)/i,
-  ];
-
   const SENSITIVE_FORM_FIELDS = [
     /social\s*security/i,
     /\bssn\b/i,
@@ -29,52 +16,28 @@
     /mother'?s\s+maiden/i,
   ];
 
-  const DECEPTIVE_BUTTON_PATTERNS = [
-    /no\s+thanks,?\s+i\s+don'?t\s+want/i,
-    /claim\s+(before|now|today|it'?s)/i,
-    /verify\s+(my\s+)?identity/i,
-    /complete\s+verification/i,
-    /unlock\s+(my\s+)?reward/i,
-    /yes[!,]\s+give\s+me/i,
-    /skip\s+and\s+(lose|forfeit)/i,
-    /restore\s+access/i,
-  ];
-
-  const HIGH_VALUE_FLOW_PATTERNS = [
-    /login/i,
-    /sign\s*in/i,
-    /password/i,
-    /payment/i,
-    /checkout/i,
-    /billing/i,
-    /wallet/i,
-    /crypto/i,
-    /account\s+recovery/i,
-    /verify\s+identity/i,
-  ];
-
-  const TRUSTED_DOMAINS = [
-    "google.com", "youtube.com", "github.com", "apple.com", "microsoft.com",
-    "amazon.com", "wikipedia.org", "reddit.com", "x.com", "linkedin.com",
-    "facebook.com", "instagram.com", "netflix.com", "spotify.com", "chase.com",
-    "bankofamerica.com", "wellsfargo.com", "irs.gov", "ssa.gov", "paypal.com",
-    "usps.com", "icloud.com", "gmail.com", "outlook.com",
-  ];
-
-  const EXPLANATIONS = {
-    urgency: "Urgency language is only risky when it appears with payment, account, identity, reward, delivery, or credential pressure.",
-    "sensitive-form": "This field asks for credentials or financial identity data. ClariFi only interrupts here because loss is possible.",
-    "deceptive-cta": "Button copy uses pressure or manipulation language instead of clearly explaining the next step.",
-    "link-mismatch": "Visible domain differs from the link destination. This can disguise phishing or redirect chains.",
-    "high-value-flow": "This page appears to handle credentials, money, or account recovery. ClariFi is watching this moment more closely.",
-  };
-
   let lastHoverUrl = "";
   let lastHoverResult = null;
   let muted = false;
   let scanTimer = null;
+  let hoverTimer = null;
+  let scanGeneration = 0;
   let lastUrl = location.href;
+  let computedStyleCache = new WeakMap();
+  let elementRectCache = new WeakMap();
   const approvedInputs = new WeakSet();
+  const approvedForms = new WeakSet();
+  const approvedLinks = new WeakSet();
+  const pendingLinks = new WeakSet();
+  let activePageIntervention = null;
+  let pageInterventionBypassed = false;
+  let promptedInterventionKey = "";
+  let quietMode = true;
+  let lowRiskSuppressedOnSite = false;
+  const PREFERENCE_KEYS = {
+    quietMode: "clarifiQuietMode",
+    suppressedSites: "clarifiLowRiskSuppressedSites",
+  };
 
   function ensureStyles() {
     if (document.getElementById("clarifi-styles")) return;
@@ -136,6 +99,13 @@
         transition: opacity .15s, transform .15s;
       }
       #clarifi-tooltip.visible, #clarifi-link-preview.visible { opacity: 1; transform: translateY(0); }
+      #clarifi-link-preview.clarifi-preview-medium {
+        border: 1px solid rgba(255,167,38,.42);
+      }
+      #clarifi-link-preview.clarifi-preview-high {
+        border: 2px solid rgba(239,83,80,.78);
+        box-shadow: 0 10px 38px rgba(217,48,37,.3);
+      }
       #clarifi-tooltip strong, #clarifi-link-preview strong {
         display:block;
         margin-bottom:4px;
@@ -175,6 +145,11 @@
         text-transform:uppercase;
       }
       #clarifi-link-sticky p { margin:0; color:#cbd1df; }
+      #clarifi-link-sticky.clarifi-sticky-high {
+        border: 2px solid rgba(239,83,80,.78);
+        box-shadow: 0 18px 60px rgba(217,48,37,.3);
+      }
+      #clarifi-link-sticky.clarifi-sticky-high strong { color:#ff8f8b; }
       #clarifi-link-sticky button {
         position:absolute;
         top:8px;
@@ -213,6 +188,7 @@
         line-height: 1.2;
       }
       .clarifi-modal p { margin: 0 0 12px; color: #aab1c4; }
+      .clarifi-modal .clarifi-modal-guidance { color: #e8eaf0; font-weight: 650; }
       .clarifi-modal ul { margin: 0 0 14px 18px; padding: 0; color: #cbd1df; }
       .clarifi-modal li { margin: 4px 0; }
       .clarifi-modal-actions { display: flex; gap: 8px; justify-content: flex-end; }
@@ -225,6 +201,25 @@
       }
       .clarifi-cancel { background: #25273b; color: #e8eaf0; }
       .clarifi-proceed { background: rgba(217,48,37,.14); color: #ff8f8b; }
+      .clarifi-warning-feedback {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 7px;
+        margin-top: 13px;
+        padding-top: 12px;
+        border-top: 1px solid rgba(255,255,255,.09);
+      }
+      .clarifi-warning-feedback span {
+        grid-column: 1 / -1;
+        color: #9ea3b8;
+        font-size: 11px;
+      }
+      .clarifi-warning-feedback button {
+        padding: 6px 8px;
+        background: #22243a;
+        color: #cbd1df;
+        font-size: 11px;
+      }
       #clarifi-page-warning {
         position: fixed;
         z-index: 2147483647;
@@ -263,6 +258,14 @@
         font-size: 16px;
         line-height: 1;
       }
+      #clarifi-danger-frame {
+        position: fixed;
+        inset: 0;
+        z-index: 2147483645;
+        border: 5px solid rgba(217,48,37,.9);
+        box-shadow: inset 0 0 32px rgba(217,48,37,.28);
+        pointer-events: none;
+      }
     `;
     document.head.appendChild(style);
   }
@@ -289,10 +292,54 @@
     document.getElementById("clarifi-shield")?.classList.remove("visible");
     document.getElementById("clarifi-page-warning")?.remove();
     document.getElementById("clarifi-link-sticky")?.remove();
+    document.getElementById("clarifi-danger-frame")?.remove();
+    activePageIntervention = null;
+    pageInterventionBypassed = false;
+    promptedInterventionKey = "";
   }
 
   function visibleText(node) {
     return (node?.textContent || node?.value || "").trim().replace(/\s+/g, " ");
+  }
+
+  function isClariFiUiElement(node) {
+    return Boolean(node?.closest?.(
+      "#clarifi-shield,#clarifi-page-warning,#clarifi-link-sticky,#clarifi-tooltip,#clarifi-link-preview,#clarifi-danger-frame,[class^='clarifi-'],[class*=' clarifi-']"
+    ));
+  }
+
+  function isDemoOrExampleElement(node) {
+    return Boolean(node?.closest?.("[data-clarifi-demo='true'],[data-clarifi-example='true']"));
+  }
+
+  function evidenceText(node, maxLength = 1600) {
+    if (!node || isClariFiUiElement(node) || isDemoOrExampleElement(node)) return "";
+    if (!node.querySelector?.("[data-clarifi-demo='true'],[data-clarifi-example='true'],#clarifi-shield,#clarifi-page-warning,#clarifi-link-sticky,#clarifi-tooltip,#clarifi-link-preview,#clarifi-danger-frame")) {
+      return visibleText(node).slice(0, maxLength);
+    }
+    const clone = node.cloneNode(true);
+    clone.querySelectorAll(
+      "[data-clarifi-demo='true'],[data-clarifi-example='true'],#clarifi-shield,#clarifi-page-warning,#clarifi-link-sticky,#clarifi-tooltip,#clarifi-link-preview,#clarifi-danger-frame"
+    ).forEach((element) => element.remove());
+    return visibleText(clone).slice(0, maxLength);
+  }
+
+  function refreshPreferences() {
+    chrome.storage.sync.get([PREFERENCE_KEYS.quietMode, PREFERENCE_KEYS.suppressedSites], (data) => {
+      quietMode = data[PREFERENCE_KEYS.quietMode] !== false;
+      const sites = Array.isArray(data[PREFERENCE_KEYS.suppressedSites])
+        ? data[PREFERENCE_KEYS.suppressedSites]
+        : [];
+      lowRiskSuppressedOnSite = sites.includes(currentHost());
+      if (quietMode || lowRiskSuppressedOnSite || ClariFiScoring.isTrusted(location.href)) {
+        document.querySelectorAll(".clarifi-risk-low").forEach((node) => {
+          node.classList.remove("clarifi-flagged", "clarifi-risk-low");
+          delete node.dataset.clarifiFlag;
+          delete node.dataset.clarifiRisk;
+          delete node.dataset.clarifiReason;
+        });
+      }
+    });
   }
 
   function closestMeaningfulContainer(node) {
@@ -300,16 +347,35 @@
   }
 
   function localContextFor(node) {
+    if (node?.closest?.("a[href]") && currentHost().endsWith("google.com") && location.pathname === "/search") {
+      const resultContainer = node.closest(".MjjYud,.g,[data-snhf]") || node.parentElement?.parentElement || node.parentElement;
+      return visibleText(resultContainer).slice(0, 600);
+    }
+    if (node?.closest?.("a[href]") && (currentHost() === "youtube.com" || currentHost().endsWith(".youtube.com"))) {
+      const videoContainer = node.closest("ytd-rich-item-renderer,ytd-video-renderer,ytd-grid-video-renderer,ytd-compact-video-renderer,ytd-ad-slot-renderer,ytd-display-ad-renderer");
+      return visibleText(videoContainer || node).slice(0, 600);
+    }
     const container = closestMeaningfulContainer(node);
     return visibleText(container).slice(0, 1200);
   }
 
   function currentPageType(pageText = "") {
+    const domHints = [
+      document.querySelector("[role='grid']") ? "role=grid" : "",
+      document.querySelector("[role='main']") ? "role=main" : "",
+      document.querySelector("[role='dialog'], dialog, [aria-modal='true']") ? "role=dialog" : "",
+      document.querySelector("article,[itemtype*='Article'],main article") ? "article" : "",
+      document.querySelector("meta[property='og:type'][content='article']") ? "published article" : "",
+      document.querySelector("form") ? "<form" : "",
+      document.querySelector("input[type='password']") ? "password" : "",
+      document.querySelector("[aria-label*='message body' i]") ? "aria-label=message body" : "",
+      document.querySelector("[data-message-id]") ? "data-message-id" : "",
+    ].filter(Boolean).join(" ");
     return ClariFiScoring.detectPageType({
       url: location.href,
       title: document.title,
-      text: pageText || visibleText(document.body).slice(0, 6000),
-      dom: document.body?.innerHTML?.slice(0, 4000) || "",
+      text: pageText,
+      dom: domHints,
     });
   }
 
@@ -351,10 +417,6 @@
     return ClariFiScoring.normalizeHost(url);
   }
 
-  function isTrustedCurrentPage() {
-    return ClariFiScoring.isTrusted(location.href);
-  }
-
   function visibleHostFromText(text) {
     const raw = String(text || "").trim();
     const explicit = raw.match(/(?:https?:\/\/|www\.)([a-z0-9.-]+\.[a-z]{2,})(?:[/:?#]|$)/i);
@@ -369,6 +431,10 @@
 
   function flagNode(flags, node, signal) {
     if (!node || node.dataset.clarifiFlag) return;
+    if (
+      signal.level === "Low" &&
+      (quietMode || lowRiskSuppressedOnSite || ClariFiScoring.isTrusted(location.href))
+    ) return;
     const text = visibleText(node).slice(0, 120);
     const flag = { ...signal, risk: signal.level, reason: signal.detail || signal.reason, text: signal.text || text };
     flags.push(flag);
@@ -379,51 +445,119 @@
     if (muted) node.classList.add("clarifi-muted");
   }
 
-  function pageLooksHighValue() {
-    const text = `${location.href} ${visibleText(document.body).slice(0, 5000)}`;
-    return HIGH_VALUE_FLOW_PATTERNS.some((rx) => rx.test(text));
-  }
-
   function isOverlayLikeElement(el) {
-    if (!el || el.id?.startsWith("clarifi")) return false;
-    const style = getComputedStyle(el);
-    const rect = el.getBoundingClientRect();
+    if (!el || el.id?.startsWith("clarifi") || isClariFiUiElement(el) || isDemoOrExampleElement(el)) return false;
+    let style = computedStyleCache.get(el);
+    if (!style) {
+      style = getComputedStyle(el);
+      computedStyleCache.set(el, style);
+    }
+    let rect = elementRectCache.get(el);
+    if (!rect) {
+      rect = el.getBoundingClientRect();
+      elementRectCache.set(el, rect);
+    }
     const viewportArea = Math.max(1, window.innerWidth * window.innerHeight);
     const areaRatio = (Math.max(0, rect.width) * Math.max(0, rect.height)) / viewportArea;
     const fixedOrSticky = style.position === "fixed" || style.position === "sticky";
-    const highZ = Number.parseInt(style.zIndex || "0", 10) >= 100 || style.zIndex === "auto";
+    const highZ = Number.parseInt(style.zIndex || "0", 10) >= 100;
+    const semanticModal = el.matches("dialog,[role='dialog'],[aria-modal='true'],.modal,.popup,.overlay,.interstitial,[class*='modal'],[class*='popup'],[class*='overlay']");
     const centeredModal = rect.width >= 240 && rect.height >= 80 && rect.left > 40 && rect.right < window.innerWidth - 40;
-    return fixedOrSticky && highZ && (areaRatio > 0.08 || centeredModal);
+    return (fixedOrSticky || semanticModal) && (highZ || semanticModal) && (areaRatio > 0.08 || centeredModal);
   }
 
   function collectPopupCandidates() {
     const candidates = new Set();
-    document.querySelectorAll("[role='dialog'],dialog,.modal,.popup,.overlay,.interstitial,[aria-modal='true'],[class*='modal'],[class*='popup'],[class*='overlay']").forEach((el) => candidates.add(el));
-    document.querySelectorAll("div,section,aside,main").forEach((el) => {
+    document.querySelectorAll("[role='dialog'],dialog,.modal,.popup,.overlay,.interstitial,[aria-modal='true'],[class*='modal'],[class*='popup'],[class*='overlay']").forEach((el) => {
+      if (!isClariFiUiElement(el) && !isDemoOrExampleElement(el)) candidates.add(el);
+    });
+    [...(document.body?.children || [])].forEach((el) => {
       if (isOverlayLikeElement(el)) candidates.add(el);
     });
     return [...candidates].filter((el) => {
       const text = visibleText(el);
-      return text.length >= 12 && /allow|robot|notification|vpn|download|private|securely|virus|malware|support|browser|scan/i.test(text);
+      return text.length >= 12 && isOverlayLikeElement(el) && /allow|robot|notification|vpn|download|virus|malware|infected|support|remote access|call now|gift card|wire transfer|crypto|browser locked|security warning/i.test(text);
     }).slice(0, 8);
   }
 
+  function hasPermissionActionControl(el) {
+    const container = closestMeaningfulContainer(el);
+    return [...container.querySelectorAll("button,[role='button'],a[href]")].some((control) =>
+      /\b(?:allow|enable notifications?|continue|verify|start|watch|unlock|open)\b/i.test(visibleText(control))
+    );
+  }
+
+  function collectPermissionTrapCandidates({ pageType, sparsePage }) {
+    const candidates = new Set();
+    document.querySelectorAll("h1,h2,h3,p,main,[role='main'],section,[role='dialog'],dialog").forEach((el) => {
+      if (isClariFiUiElement(el) || isDemoOrExampleElement(el)) return;
+      const text = evidenceText(el, 1600);
+      const overlayLike = isOverlayLikeElement(el);
+      const actionControl = hasPermissionActionControl(el);
+      if (text && ClariFiScoring.shouldEvaluatePermissionTrap({
+        localText: text,
+        pageType,
+        overlayLike,
+        sparsePage,
+        actionControl,
+      })) candidates.add(el);
+    });
+    if (sparsePage && document.body) {
+      const bodyText = evidenceText(document.body, 2000);
+      if (ClariFiScoring.hasNotificationPermissionTrap(bodyText, { sparsePage: true })) candidates.add(document.body);
+    }
+    return [...candidates]
+      .sort((a, b) => visibleText(a).length - visibleText(b).length)
+      .filter((el, index, all) => !all.slice(0, index).some((smaller) => el.contains(smaller)))
+      .slice(0, 3);
+  }
+
+  function hasClearDismissal(el) {
+    const controls = [...el.querySelectorAll("button,[role='button'],a[href]")];
+    return controls.some((control) => /^(x|close|cancel|dismiss|no thanks|not now|skip)$/i.test(visibleText(control)) || /close|dismiss/i.test(control.getAttribute("aria-label") || ""));
+  }
+
   function scanPage() {
+    const scanId = (Date.now() * 1000) + (++scanGeneration % 1000);
+    computedStyleCache = new WeakMap();
+    elementRectCache = new WeakMap();
     ensureStyles();
     clearFlags();
-    const flags = [];
-    const pageText = visibleText(document.body).slice(0, 8000);
-    const pageType = currentPageType(pageText);
+    const pageType = currentPageType();
     const passiveSurface = isPassiveSurface(pageType);
-    const highValueFlow = pageLooksHighValue();
-    const trusted = isTrustedCurrentPage();
+    const bodyTextLength = evidenceText(document.body, 10000).length;
+    const sparsePage = Boolean(document.body && document.body.children.length <= 24 && bodyTextLength <= 700);
+    const permissionCandidates = collectPermissionTrapCandidates({ pageType, sparsePage });
+    const flags = [];
     const popupSignals = [];
+    const popupTexts = [];
     collectPopupCandidates().forEach((el) => {
       const text = visibleText(el).slice(0, 1400);
-      const score = ClariFiScoring.scorePredatoryPopup({ localText: text, overlayLike: true, pageType });
+      popupTexts.push(text);
+      const score = ClariFiScoring.scorePredatoryPopup({
+        localText: text,
+        overlayLike: true,
+        weakDismissal: !hasClearDismissal(el),
+        pageType,
+      });
       score.signals.filter((signal) => signal.level !== "Low").forEach((signal) => {
         popupSignals.push(signal);
-        if (!passiveSurface) flagNode(flags, el, signal);
+        if (!passiveSurface && ClariFiScoring.isCoreRiskSignal(signal)) flagNode(flags, el, signal);
+      });
+    });
+    permissionCandidates.forEach((el) => {
+      const text = visibleText(el).slice(0, 1600);
+      popupTexts.push(text);
+      const score = ClariFiScoring.scorePermissionTrap({
+        localText: text,
+        pageType,
+        overlayLike: isOverlayLikeElement(el),
+        sparsePage,
+        actionControl: hasPermissionActionControl(el),
+      });
+      score.signals.forEach((signal) => {
+        popupSignals.push(signal);
+        if (!passiveSurface && signal.level !== "Low" && ClariFiScoring.isCoreRiskSignal(signal)) flagNode(flags, el, signal);
       });
     });
 
@@ -447,6 +581,7 @@
         scamType: "context only / no scam detected",
         interactionMode: "preclick_only",
         timestamp: Date.now(),
+        scanId,
       };
       chrome.runtime.sendMessage({ type: "SCAN_RESULT", data: result });
       debugScan({
@@ -458,88 +593,16 @@
       });
       return;
     }
-
-    if (!passiveSurface) {
-      document.querySelectorAll("h1,h2,h3,h4,p,span,div").forEach((el) => {
-        if (el.id?.startsWith("clarifi") || el.children.length > 12) return;
-        const text = visibleText(el);
-        if (text && URGENCY_PATTERNS.some((rx) => rx.test(text))) {
-          const signal = ClariFiScoring.classifyUrgency(text, localContextFor(el));
-          if (signal && signal.level !== "Low") flagNode(flags, el, signal);
-        }
-      });
-    }
-
-    if (!passiveSurface) {
-      document.querySelectorAll("input, textarea").forEach((el) => {
-        const label = fieldLabel(el);
-        const sensitiveType = el.type === "password" || /password|email|tel|number/.test(el.type || "");
-        if ((label && SENSITIVE_FORM_FIELDS.some((rx) => rx.test(label))) || (highValueFlow && sensitiveType)) {
-          const formText = localContextFor(el);
-          const action = ClariFiScoring.scoreSensitiveAction({
-            currentUrl: location.href,
-            formText,
-            fieldTypes: [label, el.type],
-            pageType,
-          });
-          const signal = action.signals.find((item) => item.type === "sensitive-form");
-          if (signal && action.level !== "Low") flagNode(flags, el, signal);
-        }
-      });
-    }
-
-    if (!passiveSurface) {
-      document.querySelectorAll("button, a[role='button'], input[type='submit'], input[type='button']").forEach((el) => {
-        const text = visibleText(el);
-        if (text && DECEPTIVE_BUTTON_PATTERNS.some((rx) => rx.test(text))) {
-          flagNode(flags, el, ClariFiScoring.makeSignal(
-            "deceptive-cta",
-            /claim|verify|unlock|restore/i.test(text) ? "Medium" : "Low",
-            /claim|verify|unlock|restore/i.test(text) ? 14 : 6,
-            "Pressure CTA",
-            EXPLANATIONS["deceptive-cta"],
-            { source: "DOM scan", category: "cta", text }
-          ));
-        }
-      });
-    }
-
-    if (!passiveSurface) {
-      document.querySelectorAll("a[href]").forEach((el) => {
-        try {
-          const visible = visibleText(el);
-          if (!visible || !el.href.startsWith("http")) return;
-          const visibleHost = visibleHostFromText(visible);
-          const signal = ClariFiScoring.analyzeLinkMismatch(el.href, visibleHost, { sourceUrl: location.href, visibleText: visible });
-          if (signal) flagNode(flags, el, signal);
-        } catch (_) {}
-      });
-    }
-
-    if (highValueFlow && !trusted && !passiveSurface) {
-      flags.push(ClariFiScoring.makeSignal(
-        "high-value-flow",
-        "Medium",
-        14,
-        "High-value account or payment flow",
-        EXPLANATIONS["high-value-flow"],
-        { source: "DOM scan", category: "flow", text: normalizeHost(location.href) }
-      ));
-    }
-
-    if (passiveSurface && flags.length > 0) {
-      flags.length = 0;
-      clearFlags();
-    }
+    const pageText = popupTexts.join(" ").slice(0, 2500);
 
     const scored = ClariFiScoring.scorePage({
       url: location.href,
       pageText,
-      domSignals: passiveSurface ? popupSignals : [...flags, ...popupSignals],
+      domSignals: popupSignals,
       externalSignals: [],
       pageType,
       title: document.title,
-      dom: document.body?.innerHTML?.slice(0, 4000) || "",
+      dom: popupSignals.length ? "role=dialog" : "",
     });
     const result = {
       url: location.href,
@@ -548,22 +611,44 @@
       level: scored.level,
       pageType,
       scanStatus: "complete",
-      flags: ClariFiScoring.dedupeSignals(passiveSurface ? popupSignals : [...flags, ...popupSignals]),
+      flags: ClariFiScoring.dedupeSignals(popupSignals),
       pageText,
-      highValueFlow,
+      highValueFlow: false,
       combination: scored.combination,
       scamType: scored.scamType,
       timestamp: Date.now(),
+      scanId,
+      interactionMode: passiveSurface ? "preclick_only" : "interaction_scoped",
     };
-    if ((pageType === "permission_trap" || pageType === "predatory_popup" || popupSignals.length) && scored.level === "High") {
-      showPageWarning({
-        ...result,
-        signals: scored.signals,
-        recommendation: scored.signals.some((signal) => signal.type === "notification-trap")
-          ? "Do not click Allow or enable browser notifications. Real CAPTCHA checks do not need notification permission."
-          : "Do not download software or accept a security prompt from this popup. Close the tab and navigate directly to the official site if needed.",
-      });
+    const interventionResult = {
+      ...result,
+      signals: scored.signals,
+      recommendation: scored.signals.some((signal) => signal.type === "notification-trap")
+        ? "Do not click Allow or enable browser notifications. Real CAPTCHA checks do not need notification permission."
+        : "Do not download software or accept a security prompt from this popup. Close the tab and navigate directly to the official site if needed.",
+    };
+    if (ClariFiScoring.shouldIntervenePage(interventionResult)) {
+      activePageIntervention = interventionResult;
+      const interventionKey = `${location.href}|${interventionResult.scamType}|${interventionResult.score}`;
+      ensureDangerFrame();
+      if (!pageInterventionBypassed && promptedInterventionKey !== interventionKey) {
+        promptedInterventionKey = interventionKey;
+        showDecisionModal(interventionResult, () => {
+          pageInterventionBypassed = true;
+        }, {
+          cancelLabel: "Stay safe",
+          proceedLabel: "Continue anyway",
+        });
+      }
+    } else if ((pageType === "permission_trap" || pageType === "predatory_popup" || popupSignals.length) && scored.level === "High") {
+      activePageIntervention = null;
+      showPageWarning(interventionResult);
+      document.getElementById("clarifi-danger-frame")?.remove();
     } else {
+      activePageIntervention = null;
+      pageInterventionBypassed = false;
+      promptedInterventionKey = "";
+      document.getElementById("clarifi-danger-frame")?.remove();
       document.getElementById("clarifi-page-warning")?.remove();
     }
     chrome.runtime.sendMessage({ type: "SCAN_RESULT", data: result });
@@ -571,7 +656,7 @@
       pageType,
       passiveSurface: false,
       scanStatus: "complete",
-      flaggedNodes: flags.length,
+      flaggedNodes: popupSignals.length,
     });
   }
 
@@ -589,7 +674,7 @@
     node.style.top = `${Math.max(event.clientY - 60, 8)}px`;
   }
 
-  function checkLink(url, anchor) {
+  function checkLink(url, anchor, lookupMode = "local") {
     const text = visibleText(anchor).slice(0, 200);
     const localContext = localContextFor(anchor);
     return new Promise((resolve) => {
@@ -602,24 +687,52 @@
           visibleHost: visibleHostFromText(text),
           sourceUrl: location.href,
           pageType: currentPageType(),
+          lookupMode,
         },
-      }, (response) => resolve(response?.result || null));
+      }, (response) => {
+        if (chrome.runtime.lastError) {
+          resolve(null);
+          return;
+        }
+        resolve(response?.result || null);
+      });
     });
+  }
+
+  function localLinkResult(anchor) {
+    const text = visibleText(anchor).slice(0, 200);
+    return ClariFiScoring.scoreDestination({
+      url: anchor.href,
+      visibleText: text,
+      visibleHost: visibleHostFromText(text),
+      sourceUrl: location.href,
+      localContext: localContextFor(anchor),
+      pageType: currentPageType(),
+      externalSignals: [],
+    });
+  }
+
+  function appendText(parent, tag, text, className) {
+    const node = document.createElement(tag);
+    if (className) node.className = className;
+    node.textContent = String(text || "");
+    parent.appendChild(node);
+    return node;
   }
 
   function renderLinkPreview(result, url) {
     const preview = ensureFloating("clarifi-link-preview");
-    if (!result) {
-      preview.innerHTML = `<strong>Checking link</strong><span class="clarifi-preview-url">${url}</span>`;
+    preview.replaceChildren();
+    if (!ClariFiScoring.shouldShowRiskIndicator(result)) {
+      preview.classList.remove("visible");
       return;
     }
-    const label = result.level === "High" ? "High-risk click" : result.level === "Medium" ? "Check before opening" : "No major pre-click risk";
-    const reason = result.signals?.find((signal) => signal.level === "High" || signal.level === "Medium");
-    preview.innerHTML = `
-      <strong>${label} - ${result.scamType || "link intent"}</strong>
-      ${reason ? reason.detail : result.recommendation}
-      <span class="clarifi-preview-url">${url}</span>
-    `;
+    preview.classList.toggle("clarifi-preview-high", result.level === "High");
+    preview.classList.toggle("clarifi-preview-medium", result.level === "Medium");
+    const explanation = result.primaryRisk || ClariFiScoring.primaryRiskExplanation(result);
+    appendText(preview, "strong", result.level === "High" ? explanation.title : `Caution: ${explanation.title}`);
+    appendText(preview, "span", explanation.what || result.recommendation);
+    appendText(preview, "span", url, "clarifi-preview-url");
   }
 
   function showStickyLinkWarning(result, url) {
@@ -630,107 +743,187 @@
       node.id = "clarifi-link-sticky";
       document.body.appendChild(node);
     }
-    const reason = result.signals?.find((signal) => signal.level === "High" || signal.level === "Medium");
-    node.innerHTML = `
-      <button type="button" aria-label="Dismiss ClariFi link warning">x</button>
-      <strong>${result.level === "High" ? "High-risk link" : "Caution: check this link"}</strong>
-      <p>${reason ? `${reason.label}: ${reason.detail}` : result.recommendation}</p>
-      <span class="clarifi-preview-url">${url}</span>
-    `;
-    node.querySelector("button").addEventListener("click", () => node.remove(), { once: true });
+    node.classList.toggle("clarifi-sticky-high", result.level === "High");
+    const explanation = result.primaryRisk || ClariFiScoring.primaryRiskExplanation(result);
+    node.replaceChildren();
+    const dismiss = appendText(node, "button", "x");
+    dismiss.type = "button";
+    dismiss.setAttribute("aria-label", "Dismiss ClariFi link warning");
+    appendText(node, "strong", result.level === "High" ? explanation.title : `Caution: ${explanation.title}`);
+    appendText(node, "p", `${explanation.what} ${result.level === "Medium" ? "Verify the domain before continuing." : explanation.action}`.trim());
+    appendText(node, "span", url, "clarifi-preview-url");
+    dismiss.addEventListener("click", () => node.remove(), { once: true });
   }
 
   function showPageWarning(result) {
     if (muted) return;
+    document.getElementById("clarifi-shield")?.classList.remove("visible");
     let warning = document.getElementById("clarifi-page-warning");
     if (!warning) {
       warning = document.createElement("div");
       warning.id = "clarifi-page-warning";
       document.body.appendChild(warning);
     }
-    const signals = (result.signals || [])
-      .filter((signal) => signal.level === "High" || signal.level === "Medium")
-      .slice(0, 3);
-    warning.innerHTML = `
-      <button type="button" aria-label="Dismiss ClariFi warning">×</button>
-      <strong>High risk: ${result.scamType || "permission trap"}</strong>
-      <p>${result.recommendation || "This page is trying to push a risky browser action."}</p>
-      <ul>
-        ${signals.map((signal) => `<li>${signal.label}: ${signal.detail}</li>`).join("") || "<li>The page asks for a browser permission before showing real content.</li>"}
-      </ul>
-    `;
-    warning.querySelector("button").addEventListener("click", () => warning.remove(), { once: true });
+    const explanation = result.primaryRisk || ClariFiScoring.primaryRiskExplanation(result);
+    warning.replaceChildren();
+    const dismiss = appendText(warning, "button", "x");
+    dismiss.type = "button";
+    dismiss.setAttribute("aria-label", "Dismiss ClariFi warning");
+    appendText(warning, "strong", explanation.title);
+    appendText(warning, "p", `${explanation.what} ${explanation.action}`.trim());
+    dismiss.addEventListener("click", () => warning.remove(), { once: true });
   }
 
-  function showDecisionModal(result, onProceed) {
+  function ensureDangerFrame() {
+    if (document.getElementById("clarifi-danger-frame")) return;
+    const frame = document.createElement("div");
+    frame.id = "clarifi-danger-frame";
+    frame.setAttribute("aria-hidden", "true");
+    document.body.appendChild(frame);
+  }
+
+  function showDecisionModal(result, onProceed, options = {}) {
+    document.getElementById("clarifi-page-warning")?.remove();
+    document.getElementById("clarifi-link-sticky")?.remove();
+    document.getElementById("clarifi-link-preview")?.classList.remove("visible");
     let shield = document.getElementById("clarifi-shield");
     if (!shield) {
       shield = document.createElement("div");
       shield.id = "clarifi-shield";
       document.body.appendChild(shield);
     }
-    const topSignals = (result.signals || [])
-      .filter((signal) => signal.level === "High" || signal.level === "Medium")
-      .slice(0, 3);
-    shield.innerHTML = `
-      <div class="clarifi-modal" role="dialog" aria-modal="true" aria-label="ClariFi risk warning">
-        <h2>ClariFi stopped a risky moment</h2>
-        <p>${result.recommendation}</p>
-        <ul>
-          ${topSignals.map((signal) => `<li>${signal.label}: ${signal.detail}</li>`).join("") || "<li>This action happens on an untrusted or unusual destination.</li>"}
-        </ul>
-        <div class="clarifi-modal-actions">
-          <button class="clarifi-cancel" type="button">Stay here</button>
-          <button class="clarifi-proceed" type="button">Proceed anyway</button>
-        </div>
-      </div>
-    `;
+    const explanation = result.primaryRisk || ClariFiScoring.primaryRiskExplanation(result);
+    shield.replaceChildren();
+    const modal = document.createElement("div");
+    modal.className = "clarifi-modal";
+    modal.setAttribute("role", "dialog");
+    modal.setAttribute("aria-modal", "true");
+    modal.setAttribute("aria-label", "ClariFi risk warning");
+    appendText(modal, "h2", options.heading || explanation.title);
+    appendText(modal, "p", explanation.what);
+    appendText(modal, "p", explanation.action || result.recommendation, "clarifi-modal-guidance");
+    const actions = document.createElement("div");
+    actions.className = "clarifi-modal-actions";
+    const cancel = appendText(actions, "button", options.cancelLabel || "Stay here", "clarifi-cancel");
+    cancel.type = "button";
+    const proceed = appendText(actions, "button", options.proceedLabel || "Proceed anyway", "clarifi-proceed");
+    proceed.type = "button";
+    modal.appendChild(actions);
+    const feedback = document.createElement("div");
+    feedback.className = "clarifi-warning-feedback";
+    appendText(feedback, "span", "Was this warning accurate?");
+    const correct = appendText(feedback, "button", "Correct warning");
+    correct.type = "button";
+    const incorrect = appendText(feedback, "button", "Incorrect warning");
+    incorrect.type = "button";
+    modal.appendChild(feedback);
+    shield.appendChild(modal);
     shield.classList.add("visible");
-    shield.querySelector(".clarifi-cancel").addEventListener("click", () => shield.classList.remove("visible"), { once: true });
-    shield.querySelector(".clarifi-proceed").addEventListener("click", () => {
+    cancel.addEventListener("click", () => {
+      shield.classList.remove("visible");
+      options.onCancel?.();
+    }, { once: true });
+    proceed.addEventListener("click", () => {
       chrome.runtime.sendMessage({ type: "LOG_OVERRIDE", url: result.url, score: result.score, level: result.level, scamType: result.scamType });
       shield.classList.remove("visible");
       onProceed();
     }, { once: true });
+    correct.addEventListener("click", () => {
+      chrome.runtime.sendMessage({
+        type: "SUBMIT_FEEDBACK",
+        url: result.url || location.href,
+        verdict: "helpful",
+        score: result.score,
+        level: result.level,
+        scamType: result.scamType,
+        warningType: explanation.category,
+      });
+      correct.textContent = "Saved";
+    }, { once: true });
+    incorrect.addEventListener("click", () => {
+      chrome.runtime.sendMessage({
+        type: "SUBMIT_FEEDBACK",
+        url: result.url || location.href,
+        verdict: "false_positive",
+        score: result.score,
+        level: result.level,
+        scamType: result.scamType,
+        warningType: explanation.category,
+      });
+      incorrect.textContent = "Saved";
+    }, { once: true });
   }
 
   function shouldInterceptClick(anchor, result) {
-    if (!result) return false;
-    const targetHost = (() => {
-      try { return normalizeHost(anchor.href); } catch (_) { return ""; }
-    })();
-    const currentHost = (() => {
-      try { return normalizeHost(location.href); } catch (_) { return ""; }
-    })();
-    return result.score >= 60 || (result.score >= 30 && targetHost !== currentHost);
+    return ClariFiScoring.shouldInterceptLink(result);
+  }
+
+  function shouldRespectNativeClick(event, anchor) {
+    return ClariFiScoring.shouldPreserveNativeClick({
+      button: event.button,
+      ctrlKey: event.ctrlKey,
+      metaKey: event.metaKey,
+      shiftKey: event.shiftKey,
+      altKey: event.altKey,
+      download: anchor.hasAttribute("download"),
+    });
+  }
+
+  function navigateAnchor(anchor) {
+    if (anchor.target && anchor.target !== "_self") window.open(anchor.href, anchor.target, "noopener");
+    else location.assign(anchor.href);
   }
 
   if (!window.__clarifiInjected) {
     window.__clarifiInjected = true;
     ensureStyles();
+    refreshPreferences();
     const tooltip = ensureFloating("clarifi-tooltip");
     const preview = ensureFloating("clarifi-link-preview");
 
-    document.addEventListener("mouseover", async (event) => {
+    document.addEventListener("mouseover", (event) => {
       const flagged = event.target.closest(".clarifi-flagged");
       if (flagged && !flagged.classList.contains("clarifi-muted")) {
-        tooltip.innerHTML = `<strong>${flagged.dataset.clarifiRisk} - ${flagged.dataset.clarifiFlag}</strong>${flagged.dataset.clarifiReason}`;
+        tooltip.replaceChildren();
+        appendText(tooltip, "strong", `${flagged.dataset.clarifiRisk} - ${flagged.dataset.clarifiFlag}`);
+        appendText(tooltip, "span", flagged.dataset.clarifiReason);
         tooltip.classList.add("visible");
         return;
       }
 
       const anchor = event.target.closest("a[href]");
       if (!anchor || !anchor.href?.startsWith("http")) return;
+      if (event.relatedTarget && anchor.contains(event.relatedTarget)) return;
+      clearTimeout(hoverTimer);
       lastHoverUrl = anchor.href;
-      lastHoverResult = null;
-      renderLinkPreview(null, anchor.href);
-      preview.classList.add("visible");
-      const result = await checkLink(anchor.href, anchor);
-      if (lastHoverUrl === anchor.href) {
-        lastHoverResult = result;
-        renderLinkPreview(result, anchor.href);
-        showStickyLinkWarning(result, anchor.href);
+      lastHoverResult = localLinkResult(anchor);
+      if (ClariFiScoring.shouldShowRiskIndicator(lastHoverResult)) {
+        renderLinkPreview(lastHoverResult, anchor.href);
+        preview.classList.add("visible");
+        showStickyLinkWarning(lastHoverResult, anchor.href);
+      } else {
+        preview.classList.remove("visible");
+        document.getElementById("clarifi-link-sticky")?.remove();
       }
+      if (!ClariFiScoring.shouldPreflightLink({
+        href: anchor.href,
+        sourceUrl: location.href,
+        localResult: lastHoverResult,
+      })) return;
+      hoverTimer = setTimeout(async () => {
+        const result = await checkLink(anchor.href, anchor, "preflight");
+        if (result && lastHoverUrl === anchor.href) {
+          lastHoverResult = result;
+          if (ClariFiScoring.shouldShowRiskIndicator(result)) {
+            renderLinkPreview(result, anchor.href);
+            preview.classList.add("visible");
+            showStickyLinkWarning(result, anchor.href);
+          } else {
+            preview.classList.remove("visible");
+            document.getElementById("clarifi-link-sticky")?.remove();
+          }
+        }
+      }, 450);
     }, true);
 
     document.addEventListener("mousemove", (event) => {
@@ -740,29 +933,70 @@
 
     document.addEventListener("mouseout", (event) => {
       if (!event.target.closest(".clarifi-flagged")) tooltip.classList.remove("visible");
-      if (!event.target.closest("a[href]")) preview.classList.remove("visible");
+      const anchor = event.target.closest("a[href]");
+      if (anchor && event.relatedTarget && anchor.contains(event.relatedTarget)) return;
+      if (anchor) {
+        clearTimeout(hoverTimer);
+        preview.classList.remove("visible");
+      }
     }, true);
 
-    document.addEventListener("click", async (event) => {
-      const anchor = event.target.closest("a[href]");
-      if (!anchor || !anchor.href?.startsWith("http")) return;
-      event.preventDefault();
-      event.stopPropagation();
-      const result = lastHoverUrl === anchor.href && lastHoverResult ? lastHoverResult : await checkLink(anchor.href, anchor);
-      if (!shouldInterceptClick(anchor, result)) {
-        if (anchor.target === "_blank" || event.metaKey || event.ctrlKey) {
-          window.open(anchor.href, "_blank", "noopener");
-        } else {
-          location.href = anchor.href;
-        }
+    document.addEventListener("click", (event) => {
+      if (
+        activePageIntervention &&
+        !pageInterventionBypassed &&
+        !event.target.closest("#clarifi-shield,#clarifi-page-warning,#clarifi-link-sticky,#clarifi-tooltip,#clarifi-link-preview")
+      ) {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        showDecisionModal(activePageIntervention, () => {
+          pageInterventionBypassed = true;
+        }, {
+          cancelLabel: "Stay safe",
+          proceedLabel: "Continue anyway",
+        });
         return;
       }
-      showDecisionModal(result, () => {
-        if (anchor.target === "_blank") {
-          window.open(anchor.href, "_blank", "noopener");
-        } else {
-          location.href = anchor.href;
+      const anchor = event.target.closest("a[href]");
+      if (!anchor || !anchor.href?.startsWith("http")) return;
+      if (shouldRespectNativeClick(event, anchor)) return;
+      if (approvedLinks.has(anchor)) {
+        approvedLinks.delete(anchor);
+        return;
+      }
+      const result = lastHoverUrl === anchor.href && lastHoverResult ? lastHoverResult : localLinkResult(anchor);
+      if (shouldInterceptClick(anchor, result)) {
+        event.preventDefault();
+        event.stopPropagation();
+        showDecisionModal(result, () => navigateAnchor(anchor));
+        return;
+      }
+      if (!ClariFiScoring.shouldPreflightLink({ href: anchor.href, sourceUrl: location.href, localResult: result }) || pendingLinks.has(anchor)) return;
+      event.preventDefault();
+      event.stopPropagation();
+      pendingLinks.add(anchor);
+      let settled = false;
+      const fallback = setTimeout(() => {
+        if (settled) return;
+        settled = true;
+        pendingLinks.delete(anchor);
+        navigateAnchor(anchor);
+      }, 700);
+      checkLink(anchor.href, anchor, "click").then((checked) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(fallback);
+        pendingLinks.delete(anchor);
+        if (!checked || checked.level === "Low") {
+          navigateAnchor(anchor);
+          return;
         }
+        if (checked.level === "High") {
+          showDecisionModal(checked, () => navigateAnchor(anchor));
+          return;
+        }
+        approvedLinks.add(anchor);
+        showStickyLinkWarning(checked, anchor.href);
       });
     }, true);
 
@@ -772,8 +1006,7 @@
       const label = fieldLabel(input);
       const sensitive = input.type === "password" || SENSITIVE_FORM_FIELDS.some((rx) => rx.test(label));
       if (!sensitive) return;
-      const pageText = visibleText(document.body).slice(0, 8000);
-      const pageType = currentPageType(pageText);
+      const pageType = currentPageType();
       const formText = localContextFor(input);
       const result = ClariFiScoring.scoreSensitiveAction({
         currentUrl: location.href,
@@ -790,6 +1023,29 @@
       });
     }, true);
 
+    document.addEventListener("submit", (event) => {
+      const form = event.target.closest("form");
+      if (!form || muted || approvedForms.has(form)) return;
+      const fields = [...form.querySelectorAll("input,textarea,select")];
+      const fieldTypes = fields.map((field) => `${field.type || ""} ${fieldLabel(field)}`);
+      if (!fieldTypes.some((field) => SENSITIVE_FORM_FIELDS.some((rx) => rx.test(field)))) return;
+      const result = ClariFiScoring.scoreSensitiveAction({
+        currentUrl: location.href,
+        formText: visibleText(form).slice(0, 1600),
+        fieldTypes,
+        pageType: currentPageType(),
+      });
+      if (result.level !== "High") return;
+      event.preventDefault();
+      event.stopPropagation();
+      result.url = location.href;
+      showDecisionModal(result, () => {
+        approvedForms.add(form);
+        if (typeof form.requestSubmit === "function") form.requestSubmit(event.submitter || undefined);
+        else form.submit();
+      });
+    }, true);
+
     chrome.runtime.onMessage.addListener((msg) => {
       if (msg.type === "RUN_SCAN") scanPage();
       if (msg.type === "MUTE_SITE") {
@@ -802,16 +1058,36 @@
       }
     });
 
+    chrome.storage.onChanged.addListener((changes, areaName) => {
+      if (areaName !== "sync") return;
+      if (changes[PREFERENCE_KEYS.quietMode] || changes[PREFERENCE_KEYS.suppressedSites]) {
+        refreshPreferences();
+      }
+    });
+
     scanPage();
-    [1000, 3000, 7000].forEach((delay) => setTimeout(scanPage, delay));
-    const observer = new MutationObserver(() => {
+    setTimeout(scanPage, 2000);
+    const observer = new MutationObserver((records) => {
+      const popupSelector = "[role='dialog'],dialog,.modal,.popup,.overlay,.interstitial,[aria-modal='true'],[class*='modal'],[class*='popup'],[class*='overlay']";
+      const relevantChange = records.some((record) => [...record.addedNodes].some((node) => {
+        if (node.nodeType === Node.ELEMENT_NODE && (isClariFiUiElement(node) || isDemoOrExampleElement(node))) return false;
+        if (node.nodeType === Node.TEXT_NODE) {
+          if (isClariFiUiElement(node.parentElement) || isDemoOrExampleElement(node.parentElement)) return false;
+          return ClariFiScoring.hasNotificationPermissionTrap(node.textContent || "");
+        }
+        if (node.nodeType !== Node.ELEMENT_NODE) return false;
+        if (node.matches?.(popupSelector) || node.querySelector?.(popupSelector)) return true;
+        return ClariFiScoring.hasNotificationPermissionTrap(visibleText(node).slice(0, 1800));
+      }));
+      if (!relevantChange) return;
       clearTimeout(scanTimer);
-      scanTimer = setTimeout(scanPage, 800);
+      scanTimer = setTimeout(scanPage, 600);
     });
     observer.observe(document.documentElement, { childList: true, subtree: true });
     setInterval(() => {
       if (location.href !== lastUrl) {
         lastUrl = location.href;
+        chrome.runtime.sendMessage({ type: "SCAN_INVALIDATED" });
         clearPassiveArtifacts();
         setTimeout(scanPage, 250);
       }

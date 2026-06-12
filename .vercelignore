@@ -1,4 +1,6 @@
 .next
 .vercel/output
 node_modules
+clarifi-extension
+clarifi-extension.zip
 *.log

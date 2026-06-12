@@ -12,7 +12,7 @@
     "reddit.com", "x.com", "linkedin.com", "facebook.com", "instagram.com", "netflix.com",
     "spotify.com", "chase.com", "bankofamerica.com", "wellsfargo.com", "irs.gov", "ssa.gov",
     "paypal.com", "usps.com", "slack.com", "commonapp.org", "espn.com", "mlb.com", "mlb.tv", "yahoo.com",
-    "openai.com", "chatgpt.com", "coursera.org", "coursera.com",
+    "openai.com", "chatgpt.com", "coursera.org", "coursera.com", "collegeboard.org", "instructure.com",
   ];
 
   const TRACKING_DOMAINS = [
@@ -70,6 +70,30 @@
     /password|passcode|security code|otp|one[-\s]?time code|social security|\bssn\b|credit card|card number|\bcvv\b|routing|bank account|\bpin\b|seed phrase|recovery phrase|wallet/i,
   ];
 
+  const CORE_RISK_TYPES = new Set([
+    "sensitive-form",
+    "sensitive-data",
+    "notification-trap",
+    "brand-impersonation",
+    "link-mismatch",
+    "forced-download-ad",
+    "scareware-popup",
+    "support-phone",
+    "remote-access",
+    "popup-payment",
+    "irreversible-payment",
+  ]);
+
+  const INFORMATIONAL_SIGNAL_TYPES = new Set([
+    "urgency",
+    "account-threat",
+    "payment-pressure",
+    "invasive-overlay",
+    "forced-popup-action",
+    "weak-dismissal",
+    "ad-redirect",
+  ]);
+
   function safeUrl(url) {
     try {
       return new URL(url);
@@ -85,8 +109,32 @@
 
   function getRegistrableDomain(urlOrHost) {
     const host = normalizeHost(urlOrHost);
-    const parts = host.split(".").filter(Boolean);
-    if (parts.length <= 2) return host;
+    const parser = typeof globalThis !== "undefined" ? globalThis.tldts : null;
+    if (parser?.getDomain) {
+      return parser.getDomain(host, { allowPrivateDomains: true }) || host;
+    }
+    if (typeof require === "function") {
+      try {
+        const tldts = require("tldts");
+        return tldts.getDomain(host, { allowPrivateDomains: true }) || host;
+      } catch (_) {}
+    }
+    return getFallbackRegistrableDomain(host);
+  }
+
+  function getFallbackRegistrableDomain(host) {
+    const normalizedHost = normalizeHost(host);
+    const privateSuffixes = ["github.io", "vercel.app", "netlify.app", "pages.dev", "web.app", "firebaseapp.com"];
+    for (const suffix of privateSuffixes) {
+      if (normalizedHost === suffix) return normalizedHost;
+      if (normalizedHost.endsWith(`.${suffix}`)) {
+        const parts = normalizedHost.split(".");
+        const suffixParts = suffix.split(".");
+        return parts.slice(-(suffixParts.length + 1)).join(".");
+      }
+    }
+    const parts = normalizedHost.split(".").filter(Boolean);
+    if (parts.length <= 2) return normalizedHost;
     const suffix2 = parts.slice(-2).join(".");
     const suffix3 = parts.slice(-3).join(".");
     if (/^(co|com|org|net|ac|edu|gov)\.[a-z]{2}$/i.test(suffix2) && parts.length >= 3) return suffix3;
@@ -96,6 +144,7 @@
   function isTrusted(url) {
     const host = normalizeHost(url);
     const registrable = getRegistrableDomain(host);
+    if (/\.(gov|mil)$/.test(registrable)) return true;
     return TRUSTED_DOMAINS.some((domain) => registrable === domain || host === domain || host.endsWith(`.${domain}`));
   }
 
@@ -103,6 +152,75 @@
     const host = normalizeHost(url);
     const registrable = getRegistrableDomain(host);
     return TRACKING_DOMAINS.some((domain) => registrable === domain || host === domain || host.endsWith(`.${domain}`));
+  }
+
+  function isAdRedirectInfrastructure(url) {
+    const parsed = safeUrl(url);
+    if (!parsed) return false;
+    const host = parsed.hostname.replace(/^www\./, "").toLowerCase();
+    return (
+      host === "googleadservices.com" ||
+      host.endsWith(".googleadservices.com") ||
+      host === "doubleclick.net" ||
+      host.endsWith(".doubleclick.net") ||
+      (host === "google.com" || host.endsWith(".google.com")) && /^\/(?:pagead\/)?aclk\b/i.test(parsed.pathname)
+    );
+  }
+
+  function getEmbeddedAdDestination(url) {
+    const parsed = safeUrl(url);
+    if (!parsed || !isAdRedirectInfrastructure(url)) return null;
+    for (const key of ["adurl", "url", "target", "destination", "dest"]) {
+      const value = parsed.searchParams.get(key);
+      const destination = safeUrl(value || "");
+      if (destination && ["http:", "https:"].includes(destination.protocol)) return destination.href;
+    }
+    return null;
+  }
+
+  function hasNotificationPermissionTrap(text, { overlayLike = false, sparsePage = false } = {}) {
+    const normalized = String(text || "").toLowerCase().replace(/\s+/g, " ");
+    const asksForAllow = /\b(?:click|press|tap|select|choose)\s+["']?allow["']?\b|\b(?:allow|enable|turn on)\s+(?:browser\s+)?notifications?\b/.test(normalized);
+    const fakeVerification = /\b(?:not a robot|captcha|human|prove|confirm|verify)\b/.test(normalized);
+    const contentGate = /\b(?:continue|proceed|access|unlock|watch|view|download|show|open)\b.{0,45}\b(?:content|page|site|video|file|download)\b|\bto\s+(?:continue|proceed|access|unlock|watch|view|download|show|open)\b/.test(normalized);
+    const permissionLanguage = /\b(?:browser|notification|permission|prompt)\b/.test(normalized);
+    const negatedInstruction = /\b(?:do not|don't|never|avoid|should not|shouldn't)\b.{0,45}\b(?:click|press|tap|select|choose|allow|enable)\b/.test(normalized);
+    const discussionContext = /\b(?:article|blog|discussion|discussing|conversation|explains?|describes?|documentation|help page|guide|research|report|example|demo|demonstration|mockup|preview|awareness|training|warning|scam|phishing|trap|malicious|attackers?)\b/.test(normalized);
+    if (negatedInstruction) return false;
+    if (discussionContext && !overlayLike && !sparsePage) return false;
+    return asksForAllow && (fakeVerification || contentGate || permissionLanguage);
+  }
+
+  function shouldEvaluatePermissionTrap({
+    localText,
+    pageType,
+    overlayLike = false,
+    sparsePage = false,
+    actionControl = false,
+  } = {}) {
+    if (isPassivePageType(pageType) && !overlayLike) return false;
+    if (!overlayLike && !sparsePage && !actionControl) return false;
+    return hasNotificationPermissionTrap(localText || "", { overlayLike, sparsePage });
+  }
+
+  function isRandomLookingDomain(host, registrable) {
+    const normalizedHost = String(host || "").toLowerCase();
+    const normalizedDomain = String(registrable || "").toLowerCase();
+    if (/\.(gov|mil|edu)$/.test(normalizedDomain)) return false;
+
+    const label = normalizedDomain.split(".")[0] || "";
+    const hyphenCount = (label.match(/-/g) || []).length;
+    const digitCount = (label.match(/\d/g) || []).length;
+    const hasLetters = /[a-z]/.test(label);
+    const hasDigits = /\d/.test(label);
+    const transitions = (label.match(/(?<=[a-z])(?=\d)|(?<=\d)(?=[a-z])/g) || []).length;
+    const compact = label.replace(/-/g, "");
+
+    if (hyphenCount >= 3) return true;
+    if (digitCount >= 4 && hasLetters) return true;
+    if (compact.length >= 18 && hasLetters && hasDigits && digitCount >= 2 && transitions >= 3) return true;
+    if (/^[a-f0-9]{20,}$/i.test(compact) && hasLetters && hasDigits) return true;
+    return false;
   }
 
   function detectPageType({ url, title, text, dom } = {}) {
@@ -129,7 +247,7 @@
     if (/linkedin\.com$/.test(host) && /feed|jobs|learning|school|inbox|messaging|notifications|search/.test(`${path} ${haystack}`)) return "social_feed";
     if (/coursera\.(org|com)$/.test(host) && /learn|course|program|dashboard|assignments|grades|week|module|lecture/.test(`${path} ${haystack}`)) return "dashboard";
     if (/chatgpt\.com$|openai\.com$/.test(host) && /chat|gpts|library|projects|settings|history|conversation|docs|platform/.test(`${path} ${haystack}`)) return "dashboard";
-    if (/click allow|press ["']?allow|allow to confirm|allow to prove|enable notifications|not a robot/.test(haystack)) return "permission_trap";
+    if (hasNotificationPermissionTrap(haystack)) return "permission_trap";
     if (/vpn is suggested|download the vpn|your browsing.*download activity|may be not private|virus detected|malware detected|browser locked|download now to continue|required download|security scan required/.test(haystack)) return "predatory_popup";
     if (/reddit\.com$|discord\.com$/.test(host)) return "social_feed";
     if (/facebook\.com|x\.com|twitter\.com|linkedin\.com|instagram\.com|threads\.net/.test(host) && /feed|home|timeline|inbox|messages|notifications|search|thread|comments/.test(`${path} ${haystack}`)) return "social_feed";
@@ -146,6 +264,7 @@
   }
 
   function levelFromScore(score, independentCount = 0, hasKnownBad = false) {
+    if (hasKnownBad) return "High";
     if (score >= 60 && (hasKnownBad || independentCount >= 2)) return "High";
     if (score >= 25) return "Medium";
     return "Low";
@@ -196,22 +315,22 @@
     if (scamContext && sensitive) {
       return makeSignal(
         "urgency",
-        "High",
-        30,
-        "Urgency plus sensitive request",
-        "Urgency appears alongside account, payment, identity, or credential collection.",
-        { category: "urgency", text }
+        "Low",
+        4,
+        "Urgency supports a sensitive request",
+        "The timing pressure is supporting context; the sensitive action is what determines risk.",
+        { category: "context", text, independent: false }
       );
     }
 
     if (scamContext) {
       return makeSignal(
         "urgency",
-        "Medium",
-        16,
-        "Urgency plus scam context",
-        "Urgency appears alongside claim, verification, payment, delivery, crypto, banking, or government language.",
-        { category: "urgency", text }
+        "Low",
+        3,
+        "Urgency near a risky topic",
+        "Timing pressure is informational unless it is tied to a risky click, form, payment, download, or permission request.",
+        { category: "context", text, independent: false }
       );
     }
 
@@ -228,11 +347,11 @@
 
     return makeSignal(
       "urgency",
-      "Medium",
-      9,
-      "Unverified urgency",
-      "Urgency language is present, but there is not enough scam context to treat it as high risk by itself.",
-      { category: "urgency", text, independent: false }
+      "Low",
+      1,
+      "Timing pressure",
+      "Urgency alone is not treated as evidence of a scam.",
+      { category: "context", text, independent: false }
     );
   }
 
@@ -240,8 +359,10 @@
     const host = normalizeHost(url);
     const registrable = getRegistrableDomain(host);
     const compactHost = host.replace(/[^a-z0-9]/g, "");
-    const text = `${host} ${visibleText || ""}`.toLowerCase();
+    const text = String(visibleText || "").toLowerCase().replace(/\s+/g, " ");
     const matches = [];
+    const discussionContext = /\b(article|blog|report|research|discussion|discusses|explains|guide|news|analysis|awareness|training|example|case study|warning about|learn about|how (?:a |the )?(?:scam|phishing|attack|attacker))\b/.test(text);
+    const credentialAction = /\b(sign in|log in|login|verify|confirm|authenticate|restore|unlock|update|submit|enter|provide|continue)\b.{0,80}\b(account|identity|password|credential|email|security code|verification code|otp|payment)\b|\b(account|identity|password|credential|security code|verification code|otp)\b.{0,80}\b(required|to continue|now|below|here|submit|enter|provide|verify)\b/.test(text);
 
     BRAND_TARGETS.forEach((target) => {
       const official = target.domains.some((domain) => registrable === domain || host === domain || host.endsWith(`.${domain}`));
@@ -252,7 +373,11 @@
         const candidate = compactHost.slice(0, Math.max(base.length + 2, base.length));
         return compactHost.includes(base) || levenshtein(candidate, base) <= 2 || /0|1|rn|vv/.test(compactHost) && levenshtein(compactHost.replace(/0/g, "o").replace(/1/g, "l").replace(/rn/g, "m").replace(/vv/g, "w"), base) <= 2;
       });
-      if (mentioned || lookalike) matches.push({ brand: target.brand, reason: lookalike ? "lookalike domain" : "brand language on an untrusted domain" });
+      if (!credentialAction || discussionContext || (!mentioned && !lookalike)) return;
+      matches.push({
+        brand: target.brand,
+        reason: lookalike ? "lookalike domain plus credential action" : "brand identity claim plus credential action",
+      });
     });
 
     return matches;
@@ -265,6 +390,26 @@
     const registrable = getRegistrableDomain(host);
     const path = `${parsed.pathname}${parsed.search}`;
     const signals = [];
+    const adRedirect = isAdRedirectInfrastructure(url);
+
+    if (adRedirect) {
+      signals.push(makeSignal(
+        "ad-redirect",
+        "Low",
+        8,
+        "Advertising redirect",
+        "This is Google advertising redirect infrastructure. ClariFi evaluates the embedded or final destination separately.",
+        { source: "Pre-click intent", category: "ad-redirect", independent: false }
+      ));
+      const embeddedDestination = getEmbeddedAdDestination(url);
+      if (embeddedDestination) {
+        return dedupeSignals([
+          ...signals,
+          ...analyzeUrl(embeddedDestination, visibleText),
+        ]);
+      }
+      return signals;
+    }
 
     if (SUSPICIOUS_TLDS.some((tld) => host.endsWith(tld))) {
       signals.push(makeSignal("url", "Medium", 16, "High-risk TLD", `The .${host.split(".").pop()} TLD is often abused for disposable scam domains.`, { source: "URL heuristics" }));
@@ -282,18 +427,22 @@
       signals.push(makeSignal("url", "High", 26, "IP-address host", "The page is hosted directly on an IP address instead of a recognizable domain.", { source: "URL heuristics" }));
     }
 
-    const redirectParams = [...parsed.searchParams.keys()].filter((key) => /^(url|u|target|redirect|redirect_uri|next|dest|destination|to|continue)$/i.test(key));
-    if (redirectParams.length && !isTrackingDomain(url)) {
+    const redirectParams = [...parsed.searchParams.entries()].filter(([key]) => /^(url|u|target|redirect|redirect_uri|next|dest|destination|to|continue|return|return_url|returnurl)$/i.test(key));
+    const externalRedirectParams = redirectParams.filter(([, value]) => {
+      if (!value || value.startsWith("/") || value.startsWith("#")) return false;
+      const destination = safeUrl(value);
+      if (!destination) return false;
+      return getRegistrableDomain(destination.hostname) !== registrable;
+    });
+    if (externalRedirectParams.length && !isTrackingDomain(url)) {
       signals.push(makeSignal("url", "Medium", 14, "Redirect parameter", "The URL contains a redirect-style parameter that can send users through another destination.", { source: "Pre-click intent" }));
     }
 
-    const hyphenCount = (host.match(/-/g) || []).length;
-    const digitCount = (registrable.match(/\d/g) || []).length;
-    if (hyphenCount >= 3 || digitCount >= 4 || /[a-z]{10,}\d{2,}|[a-z0-9]{18,}/i.test(registrable.replace(/\./g, ""))) {
+    if (isRandomLookingDomain(host, registrable)) {
       signals.push(makeSignal("url", "Medium", 15, "Random-looking domain", "The domain has excessive hyphens, numbers, or generated-looking text.", { source: "URL heuristics" }));
     }
 
-    if (/claim|reward|prize|verify|billing|payment|card|wallet|refund|delivery|security|login|suspended/i.test(`${host}${path}`)) {
+    if (!isTrusted(url) && /claim|reward|prize|verify|billing|payment|card|wallet|refund|delivery|security|login|suspended/i.test(`${host}${path}`)) {
       signals.push(makeSignal("url", "Medium", 13, "Scam keyword in URL", "The domain or path contains account, reward, billing, delivery, or security keywords.", { source: "URL heuristics" }));
     }
 
@@ -303,7 +452,7 @@
         "High",
         30,
         `${match.brand} impersonation risk`,
-        `This page references ${match.brand} from a non-official domain (${match.reason}).`,
+        `This non-official domain combines ${match.brand} identity evidence with a login, credential, or account action (${match.reason}).`,
         { source: "Brand impersonation", category: "brand" }
       ));
     });
@@ -311,7 +460,7 @@
     return dedupeSignals(signals);
   }
 
-  function analyzePageText(pageText) {
+  function analyzePageText(pageText, context = {}) {
     const text = pageText || "";
     const signals = [];
     const checks = [
@@ -319,14 +468,23 @@
       [/refund pending|payment failed|billing update|card update|shipping fee|delivery failed|pay (a )?fee/i, "payment-pressure", "Payment or delivery fee pressure", "The page asks for billing, refund, card, or shipping-fee action.", 24],
       [/gift card|wire transfer|zelle|cash app|venmo|bitcoin|crypto|wallet|seed phrase|recovery phrase/i, "irreversible-payment", "Irreversible payment request", "The page asks for gift cards, wire transfer, crypto, wallet, seed phrase, or peer-to-peer payment.", 32],
       [/password|passcode|one[-\s]?time code|otp|security code|social security|\bssn\b|card number|\bcvv\b|routing number/i, "sensitive-data", "Sensitive data request", "The page requests credentials, security codes, identity data, or payment details.", 28],
-      [/click allow|press ["']?allow|allow to confirm|allow to prove|not a robot|enable notifications/i, "notification-trap", "Notification permission trap", "The page tells the user to click Allow or enable notifications to prove they are not a robot.", 38],
-      [/vpn is suggested|download the vpn|download vpn|your browsing.*download activity|may be not private|download.*securely|download now/i, "forced-download-ad", "Forced VPN/download prompt", "The page uses a modal or overlay to push a VPN or software download as a safety requirement.", 36],
-      [/virus detected|malware detected|infected|browser locked|security scan required|call support|microsoft support|apple support/i, "scareware-popup", "Scareware support popup", "The page uses security-scare language to push a download, call, or support action.", 38],
+      [/(?:download|install)(?: the)? (?:vpn|extension|update|player|codec|browser update).{0,45}(?:continue|watch|open|access|secure|protect)|(?:download|install) (?:required|now).{0,35}(?:continue|secure|protect)|(?:browser|video|player|chrome) (?:is )?(?:outdated|obsolete|needs? an? update)/i, "forced-download-ad", "Forced software download", "The page makes installing software or an update a condition for continuing or staying safe.", 38],
+      [/(?:virus|malware) detected|(?:device|computer|browser) infected|browser locked|security scan required|(?:microsoft|apple|chrome) support/i, "scareware-popup", "Scareware security claim", "The popup imitates a security warning to push a download, support call, or other action.", 38],
     ];
 
     checks.forEach(([rx, type, label, detail, weight]) => {
       if (rx.test(text)) signals.push(makeSignal(type, weight >= 28 ? "High" : "Medium", weight, label, detail, { source: "Page text", category: type }));
     });
+    if (hasNotificationPermissionTrap(text, context)) {
+      signals.push(makeSignal(
+        "notification-trap",
+        "High",
+        38,
+        "Notification permission trap",
+        "The page ties the browser Allow/notification permission to a fake CAPTCHA, human check, or content-access requirement.",
+        { source: "Localized permission prompt", category: "notification-trap" }
+      ));
+    }
 
     return dedupeSignals(signals);
   }
@@ -340,26 +498,41 @@
     return textSignals.filter((signal) => signal.type === "notification-trap");
   }
 
-  function scorePermissionTrap({ localText, pageType } = {}) {
-    const signals = analyzePageText(localText || "").filter((signal) => signal.type === "notification-trap");
+  function scorePermissionTrap({ localText, pageType, overlayLike = false, sparsePage = false, actionControl = false } = {}) {
+    if (!shouldEvaluatePermissionTrap({ localText, pageType, overlayLike, sparsePage, actionControl })) {
+      return scoreSignals([], { pageType, pageText: "" });
+    }
+    const signals = analyzePageText(localText || "", { overlayLike, sparsePage }).filter((signal) => signal.type === "notification-trap");
     if (!signals.length) {
       return scoreSignals([], { pageType: pageType || "generic_page", pageText: localText || "" });
     }
     return scoreSignals(signals, { pageType: "permission_trap", pageText: localText || "" });
   }
 
-  function scorePredatoryPopup({ localText, overlayLike, pageType } = {}) {
-    const signals = analyzePageText(localText || "").filter((signal) => ["notification-trap", "forced-download-ad", "scareware-popup"].includes(signal.type));
-    if (overlayLike && /download|vpn|allow|robot|virus|malware|support|security|private/i.test(localText || "")) {
+  function scorePredatoryPopup({ localText, overlayLike, weakDismissal, pageType } = {}) {
+    const text = localText || "";
+    const signals = analyzePageText(text, { overlayLike }).filter((signal) => ["notification-trap", "forced-download-ad", "scareware-popup"].includes(signal.type));
+    const hasPhone = /(?:\+?1[-.\s]?)?\(?\d{3}\)?[-.\s]\d{3}[-.\s]\d{4}/.test(text);
+    const hasRemoteAccess = /remote access|remote desktop|anydesk|teamviewer|screen share|give us access|support session/i.test(text);
+    const hasPaymentPressure = /gift card|wire transfer|bank transfer|crypto|bitcoin|payment app|zelle|cash app|venmo|refund fee/i.test(text);
+    const hasForcedAction = /download the vpn|download now|required download|download .{0,28}(?:update|player|vpn|extension).{0,32}(?:continue|protect|secure)|install .{0,24}(?:extension|update|player|vpn)|call (?:now|support)|click allow|enable notifications|continue to (?:watch|browse|download|open)|unlock content/i.test(text);
+    const hasSecurityClaim = /virus|malware|infected|security (?:warning|alert|scan|issue)|browser locked|not private|unsafe|vpn/i.test(text);
+
+    if (overlayLike && (hasSecurityClaim || hasForcedAction)) {
       signals.push(makeSignal(
         "invasive-overlay",
-        "High",
-        30,
-        "Invasive modal overlay",
-        "The page blocks or blurs content while pushing a permission, download, VPN, or security action.",
-        { source: "DOM overlay scan", category: "popup" }
+        "Low",
+        0,
+        "Blocking modal context",
+        "A modal is blocking content. This is supporting context, not proof of a scam.",
+        { source: "DOM overlay scan", category: "popup-structure", independent: false }
       ));
     }
+    if (hasPhone) signals.push(makeSignal("support-phone", "High", 35, "Security warning includes a phone number", "Legitimate browser security warnings do not require calling a phone number.", { source: "Popup behavior", category: "support-action" }));
+    if (hasRemoteAccess) signals.push(makeSignal("remote-access", "High", 30, "Remote-access request", "The popup asks the user to install or start remote-access software.", { source: "Popup behavior", category: "support-action" }));
+    if (hasPaymentPressure) signals.push(makeSignal("popup-payment", "High", 35, "Irreversible payment pressure", "The popup connects a security or refund claim to an irreversible payment method.", { source: "Popup behavior", category: "payment" }));
+    if (hasForcedAction) signals.push(makeSignal("forced-popup-action", "Low", 4, "Forced-action language", "The popup pressures the user to act. This only supports a warning when a core risky action is also present.", { source: "Popup behavior", category: "context", independent: false }));
+    if (weakDismissal) signals.push(makeSignal("weak-dismissal", "Low", 0, "Weak dismissal", "The popup is difficult to dismiss. This is informational and does not determine risk.", { source: "Popup behavior", category: "context", independent: false }));
     if (!signals.length) return scoreSignals([], { pageType: pageType || "generic_page", pageText: localText || "" });
     const popupType = signals.some((signal) => signal.type === "notification-trap") ? "permission_trap" : "predatory_popup";
     return scoreSignals(signals, { pageType: popupType, pageText: localText || "" });
@@ -413,68 +586,195 @@
   }
 
   function classifyScamPattern(url, signals, pageText) {
-    const text = `${url || ""} ${pageText || ""} ${signals.map((signal) => `${signal.label} ${signal.detail}`).join(" ")}`.toLowerCase();
+    const directEvidence = `${url || ""} ${pageText || ""} ${signals.map((signal) => `${signal.label || ""} ${signal.text || ""} ${signal.evidence || ""}`).join(" ")}`.toLowerCase();
+    const hasSignal = (type) => signals.some((signal) => signal.type === type);
+    const hasKnownBad = signals.some((signal) =>
+      /known bad|blocklist|safe browsing|verified phishing|threat match|user-blocked site/i.test(`${signal.source || ""} ${signal.label || ""}`) &&
+      (signal.weight || signal.score || 0) >= 35 &&
+      (signal.level === "High" || signal.risk === "High")
+    );
+    const text = directEvidence;
     if (/click allow|enable notifications|not a robot|notification permission/.test(text)) return "notification permission trap";
     if (/vpn|download now|forced download|software download|download activity|not private/.test(text)) return "predatory download or VPN ad";
     if (/virus|malware|browser locked|call support|scareware/.test(text)) return "scareware support scam";
     if (/seed phrase|crypto|bitcoin|wallet|investment|guaranteed return|trading/.test(text)) return "investment or crypto fraud";
     if (/support|technician|call now|remote access|security alert/.test(text)) return "fake support scam";
     if (/package|delivery|postal|usps|shipping fee|missed shipment|tracking/.test(text)) return "delivery scam";
+    if (/\birs\b|tax refund|tax payment|refund pending|government tax/.test(text)) return "government or tax scam";
     if (/password|login|sign.?in|verify account|account recovery|credential|security code|otp/.test(text)) return "phishing login";
-    if (/irs|tax|bank|paypal|microsoft|google|apple|amazon|school|portal|gov|brand impersonation/.test(text)) return "impersonation page";
-    return signals.length ? "suspicious intent" : "no clear scam pattern";
+    if (hasSignal("brand-impersonation")) return "brand impersonation";
+    if (hasKnownBad) return "confirmed malicious destination";
+    if (hasSignal("ad-redirect")) return "advertising redirect";
+    if (hasSignal("link-mismatch")) return "suspicious outbound link";
+    if (signals.some((signal) => signal.type === "url")) return "suspicious destination";
+    return signals.length ? "interaction caution" : "no clear scam pattern";
   }
 
   function summarizeCombinations(signals) {
     const labels = [];
+    const directSignalText = (signal) => `${signal.type || ""} ${signal.label || ""} ${signal.text || ""} ${signal.evidence || ""}`;
     if (signals.some((signal) => signal.type === "urgency")) labels.push("urgency");
-    if (signals.some((signal) => /payment|billing|card|fee|refund/i.test(`${signal.label} ${signal.detail}`))) labels.push("payment request");
-    if (signals.some((signal) => /password|credential|security code|ssn|sensitive/i.test(`${signal.label} ${signal.detail}`))) labels.push("sensitive data request");
+    if (signals.some((signal) => /payment|billing|card|fee|refund/i.test(directSignalText(signal)))) labels.push("payment request");
+    if (signals.some((signal) => /password|credential|security code|ssn|sensitive/i.test(directSignalText(signal)))) labels.push("sensitive data request");
     if (signals.some((signal) => signal.type === "brand-impersonation")) labels.push("brand impersonation");
     if (signals.some((signal) => signal.type === "link-mismatch")) labels.push("link mismatch");
     if (signals.some((signal) => signal.type === "url")) labels.push("suspicious URL");
     return labels.length > 1 ? labels.join(" + ") : labels[0] || "no major combination";
   }
 
+  function isCoreRiskSignal(signal) {
+    return Boolean(signal && CORE_RISK_TYPES.has(signal.type));
+  }
+
+  function primaryRiskExplanation(resultOrSignals) {
+    const result = Array.isArray(resultOrSignals) ? { signals: resultOrSignals } : (resultOrSignals || {});
+    const signals = dedupeSignals(result.signals || result.evidence || []);
+    const find = (...types) => signals.find((signal) => types.includes(signal.type));
+    const knownBad = signals.find((signal) =>
+      /known bad|blocklist|safe browsing|verified phishing|threat match|user-blocked site|malicious domain reputation/i.test(`${signal.source || ""} ${signal.label || ""}`)
+    );
+    let signal = find("notification-trap");
+    if (signal) return {
+      category: "notification_permission",
+      title: "Notification Permission Trap",
+      what: "This page ties browser notification permission to a CAPTCHA, verification step, or content gate.",
+      why: signal.detail,
+      action: "Do not click Allow. Real CAPTCHA checks do not require notification permission.",
+    };
+    signal = find("forced-download-ad", "scareware-popup", "support-phone", "remote-access");
+    if (signal) return {
+      category: "suspicious_download",
+      title: signal.type === "scareware-popup" || signal.type === "support-phone" || signal.type === "remote-access"
+        ? "Scareware or Fake Support Prompt"
+        : "Suspicious Download Prompt",
+      what: signal.detail,
+      why: "The page is using a blocking or security-themed prompt to pressure an install, update, or support action.",
+      action: "Do not install software or call support from this popup. Close the tab and visit the official site directly.",
+    };
+    signal = find("brand-impersonation", "link-mismatch");
+    if (signal) return {
+      category: "impersonation",
+      title: signal.type === "link-mismatch" ? "Destination Does Not Match" : "Possible Brand Impersonation",
+      what: signal.detail,
+      why: "The claimed identity or displayed destination does not match where the action actually leads.",
+      action: "Do not continue from this page. Open the official service from a trusted bookmark or a new tab.",
+    };
+    signal = find("sensitive-form", "sensitive-data");
+    if (signal) return {
+      category: "credential_theft",
+      title: /card|bank|payment|cvv|routing|ssn|identity/i.test(`${signal.label} ${signal.detail}`)
+        ? "Sensitive Payment or Identity Request"
+        : "Credential Request on an Unverified Page",
+      what: signal.detail,
+      why: "The page is requesting information that could expose an account, identity, or payment method.",
+      action: "Do not submit the form until you verify the domain independently.",
+    };
+    signal = find("popup-payment", "irreversible-payment");
+    if (signal) return {
+      category: "payment_scam",
+      title: "Suspicious Payment Request",
+      what: signal.detail,
+      why: "The requested payment method or pressure pattern may be difficult to reverse.",
+      action: "Pause and verify the request through the organization’s official website or phone number.",
+    };
+    if (knownBad) return {
+      category: "malicious_destination",
+      title: "Known Dangerous Destination",
+      what: knownBad.detail || "This destination matched a configured threat or blocklist source.",
+      why: "An independent reputation source identified the destination as dangerous.",
+      action: "Do not open the link. Navigate to the intended service independently.",
+    };
+    signal = signals.find((item) => item.level === "Medium" || item.level === "High");
+    return signal ? {
+      category: "destination_caution",
+      title: "Check This Destination",
+      what: signal.detail,
+      why: "The destination has an unusual property, but ClariFi does not have enough evidence to call it a scam.",
+      action: "Verify the domain before continuing.",
+    } : {
+      category: "none",
+      title: "No Risky Interaction Detected",
+      what: "ClariFi found no important click, permission, download, form, or payment risk.",
+      why: "",
+      action: "",
+    };
+  }
+
   function scoreSignals(inputSignals, options) {
     const signals = dedupeSignals(inputSignals);
     const trusted = options?.trusted ?? (options?.url ? isTrusted(options.url) : false);
-    const hasKnownBad = signals.some((signal) => /known bad|blocklist|safe browsing|phishtank|verified phishing|threat match/i.test(`${signal.source} ${signal.label}`) && (signal.weight || signal.score || 0) >= 35);
+    const hasKnownBad = signals.some((signal) => /known bad|blocklist|safe browsing|verified phishing|threat match|user-blocked site|malicious domain reputation/i.test(`${signal.source} ${signal.label}`) && (signal.weight || signal.score || 0) >= 35);
     const categories = new Set(signals.filter((signal) => signal.independent !== false && (signal.weight || signal.score || 0) >= 12).map((signal) => signal.category || signal.type));
+    const coreSignals = signals.filter(isCoreRiskSignal);
+    const coreCategories = new Set(coreSignals.filter((signal) => signal.independent !== false).map((signal) => signal.category || signal.type));
     let score = signals.reduce((sum, signal) => sum + (signal.weight ?? signal.score ?? 0), 0);
     const pageType = options?.pageType || "generic_page";
 
     const hasUrgency = signals.some((signal) => signal.type === "urgency" && (signal.weight || 0) >= 8);
-    const hasSensitive = signals.some((signal) => /sensitive|credential|password|security code|ssn|card/i.test(`${signal.type} ${signal.label} ${signal.detail}`));
-    const hasPayment = signals.some((signal) => /payment|billing|card|fee|refund|wire|zelle|cash app|venmo|crypto|wallet/i.test(`${signal.type} ${signal.label} ${signal.detail}`));
+    const directSignalText = (signal) => `${signal.type || ""} ${signal.label || ""} ${signal.text || ""} ${signal.evidence || ""}`;
+    const hasSensitive = signals.some((signal) => /sensitive|credential|password|security code|ssn|card/i.test(directSignalText(signal)));
+    const hasPayment = signals.some((signal) => /payment|billing|card|fee|refund|wire|zelle|cash app|venmo|crypto|wallet/i.test(directSignalText(signal)));
     const hasBrand = signals.some((signal) => signal.type === "brand-impersonation");
     const hasUrlRisk = signals.some((signal) => signal.type === "url" && (signal.weight || 0) >= 13);
+    const hasTrustedBrandMismatch = signals.some((signal) => signal.type === "link-mismatch" && signal.level === "High");
+    const hasRiskyInteractionContext = signals.some((signal) => signal.type === "interaction-context" && (signal.weight || 0) >= 16);
+    const hasConfirmedPermissionTrap = signals.some((signal) => signal.type === "notification-trap" && signal.level === "High");
+    const hasTrustedReputation = signals.some((signal) =>
+      signal.type === "domain-reputation" &&
+      signal.reputation === "trusted" &&
+      Number(signal.confidence || 0) >= 0.8
+    );
+    const hasDecisiveAction = signals.some((signal) =>
+      signal.level === "High" &&
+      ["notification-trap", "sensitive-form", "brand-impersonation", "link-mismatch", "forced-download-ad", "scareware-popup", "support-phone", "remote-access", "popup-payment"].includes(signal.type)
+    );
 
     if (hasUrgency && (hasSensitive || hasPayment || hasBrand)) score += 14;
     if (hasSensitive && (hasBrand || hasUrlRisk || !trusted)) score += 16;
     if (hasPayment && (hasUrlRisk || !trusted)) score += 12;
-    if (trusted) score -= 18;
+    if (trusted) score -= 22;
+    if (hasKnownBad) score = Math.max(score, 90);
+    if (hasTrustedBrandMismatch) score = Math.max(score, 70);
+    if (hasUrlRisk && hasRiskyInteractionContext) score = Math.max(score, 65);
     if (isPassivePageType(pageType) && !hasKnownBad) score = Math.min(score, 24);
-    if (pageType === "permission_trap" && signals.some((signal) => signal.type === "notification-trap")) score = Math.max(score, 72);
-    if (pageType === "predatory_popup" && signals.some((signal) => ["forced-download-ad", "scareware-popup", "invasive-overlay"].includes(signal.type))) score = Math.max(score, 70);
+    if (hasConfirmedPermissionTrap) score = Math.max(score, 72);
+    const hasDecisivePopupCore = signals.some((signal) =>
+      ["forced-download-ad", "scareware-popup", "support-phone", "remote-access", "popup-payment"].includes(signal.type)
+    );
+    const hasPopupActionEvidence = signals.some((signal) =>
+      ["forced-popup-action", "support-phone", "remote-access", "popup-payment"].includes(signal.type)
+    );
+    if (pageType === "predatory_popup" && hasDecisivePopupCore && hasPopupActionEvidence) score = Math.max(score, 70);
+    if (hasTrustedReputation && !hasKnownBad && !hasDecisiveAction) score = Math.min(score, 12);
+    const hasDecisiveDestinationContext = hasUrlRisk && hasRiskyInteractionContext;
+    if (!hasKnownBad && coreSignals.length === 0 && !hasDecisiveDestinationContext) score = Math.min(score, 24);
+    if (trusted && !hasKnownBad && !hasDecisiveAction && coreCategories.size < 2) score = Math.min(score, 12);
+    if (trusted && !hasKnownBad && hasDecisiveAction && coreCategories.size < 2 && !hasConfirmedPermissionTrap) score = Math.min(score, 59);
 
     score = Math.max(0, Math.min(100, score));
-    const level = pageType === "permission_trap" || pageType === "predatory_popup"
+    const level = hasConfirmedPermissionTrap
+      ? "High"
+      : pageType === "permission_trap" || pageType === "predatory_popup"
       ? levelFromScore(score, Math.max(categories.size, 2), hasKnownBad)
       : isPassivePageType(pageType) && !hasKnownBad
         ? "Low"
         : levelFromScore(score, categories.size, hasKnownBad);
-    return {
+    const scamType = score < 25
+      ? signals.some((signal) => signal.type === "ad-redirect") ? "advertising redirect" : "no clear scam pattern"
+      : classifyScamPattern(options?.url || "", signals, options?.pageText || "");
+    const result = {
       score,
       level,
       trusted,
       signals,
       combination: summarizeCombinations(signals),
       independentCount: categories.size,
-      scamType: classifyScamPattern(options?.url || "", signals, options?.pageText || ""),
+      scamType,
       pageType,
       safeReason: score < 25 ? safeReasonForPageType(pageType) : "",
     };
+    result.primaryRisk = primaryRiskExplanation(result);
+    return result;
   }
 
   function safeReasonForPageType(pageType) {
@@ -492,26 +792,6 @@
     const textSignals = analyzeAmbientText(pageText, detectedPageType);
     const ambientDomSignals = isPassivePageType(detectedPageType) ? [] : (domSignals || []);
     const meaningfulSignals = [...ambientDomSignals, ...urlSignals, ...textSignals, ...(externalSignals || [])];
-    const trusted = isTrusted(url);
-    const hasTrustedBypassSignal = meaningfulSignals.some((signal) => {
-      const weight = signal.weight ?? signal.score ?? 0;
-      return weight >= 35 && /known bad|safe browsing|threat match|notification|forced-download|scareware|invasive-overlay|sensitive-form/i.test(`${signal.source} ${signal.type} ${signal.label}`);
-    });
-    if (trusted && !hasTrustedBypassSignal && detectedPageType !== "permission_trap" && detectedPageType !== "predatory_popup") {
-      return {
-        ...scoreSignals([], { url, pageText: "", pageType: detectedPageType }),
-        score: 0,
-        level: "Low",
-        trusted: true,
-        signals: [],
-        combination: "no major combination",
-        scamType: "context only / no scam detected",
-        urlSignals: [],
-        textSignals: [],
-        pageType: detectedPageType,
-        safeReason: "Trusted reputable page: ClariFi ignores topic words and checks risky interactions only.",
-      };
-    }
     return {
       ...scoreSignals(meaningfulSignals, { url, pageText, pageType: detectedPageType }),
       urlSignals,
@@ -523,11 +803,17 @@
   function scoreLink({ url, visibleText, visibleHost, sourceUrl, localContext, pageType, externalSignals }) {
     const mismatch = analyzeLinkMismatch(url, visibleHost, { sourceUrl, visibleText });
     const contextText = `${visibleText || ""} ${localContext || ""}`;
-    const riskyLocalContext = /urgent|verify|account|payment|pay|fee|billing|refund|scholarship|award|internship|job|password|login|otp|security code|card|bank|wallet|seed phrase|irs|tax|shipping|delivery/i.test(contextText)
+    const discussionContext = /\b(article|blog|report|research|discussion|discusses|explains|guide|analysis|awareness|training|warning about|case study|documentation|how scams work|how attackers|phishing prevention)\b/i.test(contextText);
+    const directActionRequest = /\b(sign in|log in|login|enter|submit|provide|verify|confirm|update|pay|continue)\b.{0,70}\b(your|password|credential|account|identity|security code|otp|card|bank|fee)\b/i.test(contextText);
+    const highRiskActionContext = /account suspended|verify (?:your )?(?:account|identity)|payment (?:required|failed)|pay (?:a |the )?fee|billing update|refund pending|password|login|otp|security code|card number|bank account|seed phrase|\birs\b|tax refund|shipping fee|delivery failed/i.test(contextText);
+    const studentOpportunityRisk = /\b(scholarship|award|internship|job)\b/i.test(contextText) &&
+      /\b(pay|fee|password|login|verify|bank|card|ssn|security code|otp)\b/i.test(contextText);
+    const actionableRisk = (highRiskActionContext || studentOpportunityRisk) && (!discussionContext || directActionRequest);
+    const riskyLocalContext = actionableRisk
       ? [makeSignal("interaction-context", "Medium", 16, "Risky local link context", "The nearby text contains verification, payment, login, scholarship/job, delivery, tax, or sensitive-action language.", { source: "Local context", category: "context" })]
       : [];
     const signals = [
-      ...analyzeUrl(url, contextText),
+      ...analyzeUrl(url, visibleText || ""),
       ...(mismatch ? [mismatch] : []),
       ...riskyLocalContext,
       ...(externalSignals || []),
@@ -582,18 +868,84 @@
     };
   }
 
+  function shouldInterceptLink(result) {
+    return Boolean(result && (result.level === "High" || result.score >= 60));
+  }
+
+  function shouldShowRiskIndicator(result) {
+    if (!result) return false;
+    return result.level === "High" || result.level === "Medium" || (result.score || 0) >= 25;
+  }
+
+  function shouldIntervenePage(result) {
+    if (!result || result.level !== "High") return false;
+    const decisiveTypes = new Set([
+      "notification-trap",
+      "forced-download-ad",
+      "scareware-popup",
+      "support-phone",
+      "remote-access",
+      "popup-payment",
+    ]);
+    return (result.signals || []).some((signal) =>
+      decisiveTypes.has(signal.type) && signal.level === "High"
+    );
+  }
+
+  function shouldPreserveNativeClick({ button = 0, ctrlKey, metaKey, shiftKey, altKey, download } = {}) {
+    return button !== 0 || Boolean(ctrlKey || metaKey || shiftKey || altKey || download);
+  }
+
+  function shouldPreflightLink({ href, sourceUrl, localResult } = {}) {
+    if (!href || !sourceUrl) return false;
+    if (localResult?.level === "High" || (localResult?.score || 0) >= 60) return true;
+
+    const destinationDomain = getRegistrableDomain(href);
+    const sourceDomain = getRegistrableDomain(sourceUrl);
+    if (!destinationDomain || !sourceDomain) return false;
+    if (destinationDomain !== sourceDomain) return true;
+
+    if (localResult?.level !== "Medium" && (localResult?.score || 0) < 25) return false;
+
+    const sensitiveSignalText = [
+      ...(Array.isArray(localResult?.signals) ? localResult.signals : []),
+      ...(Array.isArray(localResult?.evidence) ? localResult.evidence : []),
+      ...(Array.isArray(localResult?.reasons) ? localResult.reasons : []),
+    ]
+      .map((signal) => {
+        if (typeof signal === "string") return signal;
+        return [
+          signal?.type,
+          signal?.label,
+          signal?.title,
+          signal?.detail,
+          signal?.description,
+          signal?.source,
+        ].filter(Boolean).join(" ");
+      })
+      .join(" ");
+
+    return /\b(?:login|log in|sign in|credential|password|payment|billing|card|wallet|seed phrase|recovery phrase|otp|one[- ]time (?:passcode|password)|security code|bank|routing|account verification|verify|verification|permission|notification|popup|pop-up|redirect|impersonation|mismatch|download|installer|executable)\b/i.test(sensitiveSignalText);
+  }
+
   return {
     TRUSTED_DOMAINS,
     BRAND_TARGETS,
     makeSignal,
     normalizeHost,
     getRegistrableDomain,
+    getFallbackRegistrableDomain,
     isTrusted,
+    isAdRedirectInfrastructure,
+    getEmbeddedAdDestination,
+    isRandomLookingDomain,
     levelFromScore,
     detectPageType,
     isPassivePageType,
     classifyUrgency,
     hasSensitiveFieldText,
+    hasNotificationPermissionTrap,
+    shouldEvaluatePermissionTrap,
     analyzeUrl,
     analyzePageText,
     analyzeLinkMismatch,
@@ -607,5 +959,14 @@
     scoreSensitiveAction,
     scorePermissionTrap,
     scorePredatoryPopup,
+    shouldInterceptLink,
+    shouldShowRiskIndicator,
+    shouldIntervenePage,
+    shouldPreserveNativeClick,
+    shouldPreflightLink,
+    CORE_RISK_TYPES,
+    INFORMATIONAL_SIGNAL_TYPES,
+    isCoreRiskSignal,
+    primaryRiskExplanation,
   };
 });

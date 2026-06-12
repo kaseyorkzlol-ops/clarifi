@@ -3,12 +3,12 @@ import Image from "next/image";
 const testerBuildUrl = "/tester";
 
 const problemExamples = [
-  "Fake play buttons that open download pages",
-  "Fake verification pages",
-  "Popups that block the screen",
-  "Suspicious login forms",
-  "Sketchy notification prompts",
-  "Links that do not go where they appear to go"
+  "Fake CAPTCHA pages asking for notification permission",
+  "Fake download and browser-update buttons",
+  "Scareware and support-scam overlays",
+  "Suspicious credential or payment forms",
+  "Links that do not go where they appear to go",
+  "Forced VPN, player, or extension installs"
 ];
 
 const steps = [
@@ -30,16 +30,12 @@ const steps = [
 ];
 
 const checks = [
-  "Suspicious links",
-  "Fake login pages",
-  "Payment or credential forms",
   "Notification permission traps",
-  "Scareware popups",
-  "Forced redirects",
-  "Suspicious downloads",
-  "Brand impersonation",
-  "Sensitive-data requests",
-  "Link text/domain mismatch"
+  "Fake downloads and updates",
+  "Scareware and support popups",
+  "Suspicious links and redirects",
+  "Credential and payment forms",
+  "Brand and destination mismatch"
 ];
 
 const privacyPromises = [
@@ -55,7 +51,7 @@ const privacyPromises = [
 
 const benchmarks = [
   {
-    value: "100/100",
+    value: "124",
     title: "Curated scoring fixtures passing",
     body: "Local safety checks cover common risky and low-risk browsing patterns."
   },
@@ -104,11 +100,11 @@ export default function HomePage() {
         <div className="heroCopy">
           <div className="heroMark">
             <Image className="heroLogo" src="/clarifi-logo.png" alt="" width={66} height={66} priority />
-            <span>Privacy-conscious Chrome extension</span>
+            <span>Early access interaction-risk shield</span>
           </div>
-          <h1>Think before you click.</h1>
+          <h1>ClariFi explains risky web interactions before you click, allow, download, or submit.</h1>
           <p className="heroText">
-            ClariFi is a privacy-conscious Chrome extension that flags suspicious links, fake login pages, scam popups, forced redirects, permission traps, downloads, and sensitive-data requests before you interact.
+            Built for students, families, and everyday internet users, ClariFi explains manipulative permission prompts, fake downloads, scareware popups, suspicious links, and sensitive forms. It is not a full antivirus.
           </p>
           <div className="heroActions">
             <a className="primaryBtn" href={testerBuildUrl}>Join Private Beta</a>
@@ -117,28 +113,28 @@ export default function HomePage() {
           <p className="betaNote">Currently in beta. ClariFi may miss scams or flag safe pages.</p>
         </div>
 
-        <div className="productDemo" aria-label="ClariFi warning shown before a risky action">
+        <div className="productDemo" aria-label="ClariFi warning shown before a risky action" data-clarifi-demo="true">
           <div className="browserWindow">
-            <div className="browserBar"><span /><span /><span /><div>rewards-example.com/claim</div></div>
+            <div className="browserBar"><span /><span /><span /><div>watch-video.example/verify</div></div>
             <div className="fakePage">
-              <p className="tiny">Reward center</p>
-              <h2>Your reward expires in 04:59</h2>
-              <p>Confirm your account and payment details now to receive your reward.</p>
-              <a className="fakeButton flaggedMedium" href="#checks">Claim reward</a>
+              <p className="tiny">Human verification</p>
+              <h2>Click Allow to prove you are not a robot</h2>
+              <p>Enable browser notifications to continue watching.</p>
+              <a className="fakeButton flaggedHigh" href="#checks">Allow and continue</a>
               <div className="fakeGrid">
-                <div className="fakeCard flaggedHigh"><strong>Sensitive information</strong><span>This form asks for identity and payment details.</span></div>
-                <div className="fakeCard flaggedHigh"><strong>Destination mismatch</strong><span>The visible brand and destination domain do not match.</span></div>
+                <div className="fakeCard flaggedHigh"><strong>What happened</strong><span>Notification permission is being used as a fake CAPTCHA.</span></div>
+                <div className="fakeCard flaggedHigh"><strong>What to do</strong><span>Do not click Allow. Real CAPTCHAs do not need notifications.</span></div>
               </div>
             </div>
           </div>
 
           <aside className="popupCard">
-            <div className="popupTop"><strong>ClariFi</strong><span>Caution</span></div>
-            <h3>Caution before you click</h3>
-            <p className="popupMessage">This page is pushing a reward claim and asks for sensitive information before you interact.</p>
-            <div className="miniRow"><b>01</b><span>Fake urgency timer</span></div>
-            <div className="miniRow"><b>02</b><span>Sensitive-data request</span></div>
-            <div className="miniRow"><b>03</b><span>Mismatched destination</span></div>
+            <div className="popupTop"><strong>ClariFi</strong><span>Intervention</span></div>
+            <h3>Notification Permission Trap</h3>
+            <p className="popupMessage">This page ties browser permission to a fake human check. Real CAPTCHA checks do not require notifications.</p>
+            <div className="miniRow"><b>01</b><span>What: notification content gate</span></div>
+            <div className="miniRow"><b>02</b><span>Why: permission is unrelated to CAPTCHA</span></div>
+            <div className="miniRow"><b>03</b><span>Do: close the tab without clicking Allow</span></div>
           </aside>
         </div>
       </section>
@@ -146,8 +142,8 @@ export default function HomePage() {
       <section className="band problemBand" id="problem">
         <div className="sectionHead wideHead">
           <p className="eyebrow">Risk hides in the next action</p>
-          <h2>Scams do not always look fake.</h2>
-          <p>Sometimes the risky part is the moment you are pushed to click, download, sign in, allow notifications, or enter sensitive information.</p>
+          <h2>The manipulation often appears at the moment of action.</h2>
+          <p>ClariFi stays quiet during ordinary browsing and explains the pattern when a page pushes you to click, download, sign in, grant permission, or submit sensitive information.</p>
         </div>
         <div className="exampleGrid">
           {problemExamples.map((example) => <div className="exampleItem" key={example}><span aria-hidden="true">+</span>{example}</div>)}
@@ -182,6 +178,31 @@ export default function HomePage() {
               <h3>{check}</h3>
             </article>
           ))}
+        </div>
+      </section>
+
+      <section className="band" id="transparency">
+        <div className="sectionHead">
+          <p className="eyebrow">Transparency by design</p>
+          <h2>ClariFi does not visit suspicious links in your active session.</h2>
+          <p>Pre-click checks use local interaction patterns, destination structure, blocklists, and hostname reputation signals without making your browser load the suspect site.</p>
+        </div>
+        <div className="stepsGrid">
+          <article className="stepCard">
+            <span>01</span>
+            <h3>No hidden navigation</h3>
+            <p>The candidate destination is never fetched directly merely to scan it.</p>
+          </article>
+          <article className="stepCard">
+            <span>02</span>
+            <h3>Specific evidence</h3>
+            <p>Warnings explain what happened, why it is suspicious, and what to verify independently.</p>
+          </article>
+          <article className="stepCard">
+            <span>03</span>
+            <h3>Honest beta scope</h3>
+            <p>ClariFi may miss threats or flag benign pages. It is not an antivirus or enterprise security replacement.</p>
+          </article>
         </div>
       </section>
 
@@ -274,7 +295,7 @@ function Footer() {
   return (
     <footer className="footer">
       <a className="brand" href="#top"><span>C</span>ClariFi</a>
-      <span>A beta safety layer for risky online actions. Not guaranteed protection.</span>
+      <span>A beta transparency agent for risky web interactions. Not guaranteed protection.</span>
     </footer>
   );
 }

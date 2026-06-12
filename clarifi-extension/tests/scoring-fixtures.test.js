@@ -1,4 +1,6 @@
 const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
 const scoring = require("../scoring.js");
 
 function stripHtml(html) {
@@ -291,4 +293,492 @@ const openedGmailLink = scoring.scoreDestination({
 });
 assert.equal(openedGmailLink.level, "High", `opened gmail suspicious link expected High, got ${openedGmailLink.level} (${openedGmailLink.score})`);
 
-console.log(`Passed ${fixtures.length + 10} ClariFi scoring fixtures.`);
+const safeBrowsingMatch = scoring.scoreDestination({
+  url: "https://ordinary-looking.example/path",
+  visibleText: "Continue",
+  sourceUrl: "https://search.example.com",
+  externalSignals: [{
+    source: "Google Safe Browsing",
+    level: "High",
+    label: "Threat match found",
+    detail: "Matched SOCIAL_ENGINEERING.",
+    score: 55,
+  }],
+});
+assert.equal(safeBrowsingMatch.level, "High", "Safe Browsing match must force High");
+assert.ok(safeBrowsingMatch.score >= 90, "Safe Browsing match must receive a hard-threat score");
+
+const localBlocklistMatch = scoring.scoreDestination({
+  url: "https://known-phish.example/login",
+  externalSignals: [{
+    source: "Known bad domains",
+    level: "High",
+    label: "Local blocklist match",
+    detail: "Confirmed local threat.",
+    score: 45,
+  }],
+});
+assert.equal(localBlocklistMatch.level, "High", "local blocklist match must force High");
+
+const trustedThreatMatch = scoring.scorePage({
+  url: "https://accounts.google.com/signin",
+  pageText: "",
+  pageType: "login_page",
+  domSignals: [],
+  externalSignals: [{
+    source: "Google Safe Browsing",
+    level: "High",
+    label: "Threat match found",
+    detail: "Confirmed threat.",
+    score: 55,
+  }],
+});
+assert.equal(trustedThreatMatch.level, "High", "trusted domains must not suppress confirmed threats");
+
+const collegeBoardPasswordCheck = scoring.scoreSensitiveAction({
+  currentUrl: "https://account.collegeboard.org/login?redirect_uri=%2Fdashboard",
+  formText: "Verify with your password",
+  fieldTypes: ["password"],
+  pageType: "login_page",
+});
+assert.equal(scoring.isTrusted("https://account.collegeboard.org"), true, "College Board should be recognized as a trusted account provider");
+assert.equal(collegeBoardPasswordCheck.level, "Low", `trusted College Board password check expected Low, got ${collegeBoardPasswordCheck.level} (${collegeBoardPasswordCheck.score})`);
+assert.ok(!collegeBoardPasswordCheck.signals.some((signal) => signal.label === "Redirect parameter"), "relative College Board return path should not create redirect risk");
+
+const externalLoginRedirect = scoring.analyzeUrl(
+  "https://unknown-login.example/signin?redirect=https%3A%2F%2Fevil-payments.example%2Fcollect",
+  ""
+);
+assert.ok(externalLoginRedirect.some((signal) => signal.label === "Redirect parameter"), "external redirect destination should remain suspicious");
+
+const pressAllowTrap = scoring.scorePermissionTrap({
+  localText: 'Press "Allow" to prove you are not a robot.',
+  pageType: "generic_page",
+  sparsePage: true,
+});
+assert.equal(pressAllowTrap.level, "High", `press-Allow robot trap expected High, got ${pressAllowTrap.level} (${pressAllowTrap.score})`);
+assert.equal(scoring.shouldIntervenePage(pressAllowTrap), true, "confirmed permission trap should activate the page intervention shield");
+assert.equal(scoring.detectPageType({
+  url: "https://ad-gate.example/check",
+  text: 'Press "Allow" to prove you are not a robot.',
+}), "permission_trap", "press-Allow page should classify as permission_trap");
+
+const ordinaryCaptcha = scoring.scorePermissionTrap({
+  localText: "Complete the CAPTCHA to prove you are not a robot.",
+  pageType: "generic_page",
+});
+assert.equal(ordinaryCaptcha.level, "Low", "ordinary CAPTCHA without notification permission should remain Low");
+
+const notificationArticle = scoring.scorePermissionTrap({
+  localText: "This article explains why websites ask users to allow notifications.",
+  pageType: "news_article",
+});
+assert.equal(notificationArticle.level, "Low", "discussion of notifications without a gating instruction should remain Low");
+assert.equal(scoring.shouldIntervenePage(notificationArticle), false, "notification discussion must not activate the page intervention shield");
+
+const genericPageTrap = scoring.scorePage({
+  url: "https://unknown.example/check",
+  pageText: 'Click "Allow" to confirm that you are not a robot.',
+  pageType: "generic_page",
+  domSignals: scoring.analyzePageText('Click "Allow" to confirm that you are not a robot.'),
+  externalSignals: [],
+});
+assert.equal(genericPageTrap.level, "High", `action-based trap on a generic page expected High, got ${genericPageTrap.level} (${genericPageTrap.score})`);
+assert.equal(scoring.shouldIntervenePage(genericPageTrap), true, "generic page classification must not suppress a confirmed permission trap");
+
+const chatgptNotificationDiscussion = scoring.scorePermissionTrap({
+  localText: "ChatGPT discussion about ClariFi release readiness and how notification permission traps use CAPTCHA language.",
+  pageType: "dashboard",
+});
+assert.equal(chatgptNotificationDiscussion.level, "Low", "ChatGPT discussion of notification traps must remain Low");
+
+const securityBlogAllowExample = scoring.scorePermissionTrap({
+  localText: 'Security blog explaining why "Press Allow to prove you are not a robot" is a phishing and notification scam.',
+  pageType: "news_article",
+});
+assert.equal(securityBlogAllowExample.level, "Low", "security blog quoting an Allow scam must remain Low");
+
+const productDemoAllowExample = scoring.scorePermissionTrap({
+  localText: 'Product preview demonstration showing a fake page that says "Click Allow to prove you are not a robot."',
+  pageType: "generic_page",
+});
+assert.equal(productDemoAllowExample.level, "Low", "product demo copy must not be treated as a live notification trap");
+assert.equal(scoring.shouldIntervenePage(productDemoAllowExample), false, "product demo copy must not activate the intervention shield");
+
+const safeNotScammedArticleType = scoring.detectPageType({
+  url: "https://safenotscammed.com/dont-click-allow-if-you-are-not-a-robot/",
+  title: "Don't Click Allow If You Are Not a Robot",
+  text: "Scams / Malware / By Rebecca Morris. This article explains why the fake CAPTCHA is a scam.",
+  dom: "article published article role=main",
+});
+assert.equal(safeNotScammedArticleType, "news_article", "security education article markup should classify as news_article");
+assert.equal(scoring.shouldEvaluatePermissionTrap({
+  localText: 'The scam page told me to "Click Allow if you are not a robot."',
+  pageType: safeNotScammedArticleType,
+  overlayLike: false,
+  sparsePage: false,
+  actionControl: false,
+}), false, "quoted notification-scam text in an article must not be evaluated as a live permission trap");
+
+const trustedReputationDiscussion = scoring.scoreSignals([
+  scoring.makeSignal(
+    "account-threat",
+    "Medium",
+    24,
+    "Account threat language",
+    "The article discusses account suspension and phishing warnings.",
+    { category: "account-threat" }
+  ),
+  {
+    type: "domain-reputation",
+    source: "ClariFi domain reputation",
+    level: "Low",
+    label: "Established domain reputation",
+    detail: "This is an established security education domain.",
+    weight: -30,
+    score: -30,
+    reputation: "trusted",
+    confidence: 0.95,
+    independent: false,
+  },
+], {
+  url: "https://safenotscammed.com/article",
+  pageText: "Educational phishing article",
+  pageType: "news_article",
+});
+assert.equal(trustedReputationDiscussion.level, "Low", "trusted reputation should suppress weak text-only article suspicion");
+
+const trustedButActiveTrap = scoring.scoreSignals([
+  scoring.makeSignal(
+    "notification-trap",
+    "High",
+    38,
+    "Notification permission trap",
+    "Click Allow to unlock content.",
+    { category: "notification-trap" }
+  ),
+  {
+    type: "domain-reputation",
+    source: "ClariFi domain reputation",
+    level: "Low",
+    label: "Established domain reputation",
+    detail: "The domain has an established reputation.",
+    weight: -30,
+    score: -30,
+    reputation: "trusted",
+    confidence: 0.95,
+    independent: false,
+  },
+], {
+  url: "https://trusted.example/compromised",
+  pageText: "Click Allow to unlock content.",
+  pageType: "permission_trap",
+});
+assert.equal(trustedButActiveTrap.level, "High", "domain reputation must not suppress a structurally confirmed active trap");
+
+const sparseAllowInstruction = scoring.scorePermissionTrap({
+  localText: 'Press "Allow" to prove you are not a robot.',
+  pageType: "generic_page",
+  sparsePage: true,
+});
+assert.equal(sparseAllowInstruction.level, "High", "standalone sparse Allow instruction must remain High");
+
+const doNotAllowWarning = scoring.scorePermissionTrap({
+  localText: 'Do not click Allow when a page asks you to prove you are not a robot.',
+  pageType: "generic_page",
+  sparsePage: true,
+});
+assert.equal(doNotAllowWarning.level, "Low", "negated Allow safety advice must remain Low");
+
+const blockingNotificationOverlay = scoring.scorePermissionTrap({
+  localText: "Enable browser notifications to continue watching this video.",
+  pageType: "generic_page",
+  overlayLike: true,
+});
+assert.equal(blockingNotificationOverlay.level, "High", "blocking notification permission overlay must remain High");
+
+const benignSynonymResult = scoring.scoreDestination({
+  url: "https://impactful.ninja/impactful-synonyms/",
+  visibleText: "Curiosity Synonyms",
+  visibleHost: "",
+  sourceUrl: "https://www.google.com/search?q=curiosity+synonym",
+  localContext: "Curiosity synonyms: words and phrases with similar meaning",
+  pageType: "search_results",
+});
+assert.equal(benignSynonymResult.level, "Low", `benign synonym result expected Low, got ${benignSynonymResult.level} (${benignSynonymResult.score})`);
+assert.equal(benignSynonymResult.scamType, "no clear scam pattern", "benign synonym result must not inherit an unrelated scam category");
+
+const benignContentSite = scoring.scoreDestination({
+  url: "https://impactful.ninja/positive-impact/",
+  visibleText: "How to make a positive impact",
+  sourceUrl: "https://www.google.com/search?q=positive+impact",
+  localContext: "A guide to community volunteering and positive impact",
+  pageType: "search_results",
+});
+assert.equal(benignContentSite.level, "Low", `benign content site expected Low, got ${benignContentSite.level} (${benignContentSite.score})`);
+assert.ok(!/irs|delivery|tax|refund/.test(benignContentSite.scamType), "benign content site must not receive IRS or delivery labels");
+
+const reputableGoogleAd = scoring.scoreDestination({
+  url: "https://www.googleadservices.com/pagead/aclk?sa=L&ai=generated123456789&adurl=https%3A%2F%2Fwww.nike.com%2F",
+  visibleText: "Nike official store",
+  sourceUrl: "https://www.youtube.com/watch?v=example",
+  localContext: "Sponsored ad from Nike",
+  pageType: "generic_page",
+});
+assert.notEqual(reputableGoogleAd.level, "High", `Google ad redirect to reputable brand must not be High (${reputableGoogleAd.score})`);
+assert.equal(reputableGoogleAd.scamType, "advertising redirect", "Google ad infrastructure should receive an evidence-based ad redirect label");
+assert.ok(!reputableGoogleAd.signals.some((signal) => signal.type === "brand-impersonation"), "Google ad infrastructure must not be called Google impersonation");
+assert.ok(!reputableGoogleAd.signals.some((signal) => signal.label === "Random-looking domain"), "Google ad parameters must not be treated as a generated domain");
+
+const youtubeCleanLookup = scoring.scoreDestination({
+  url: "https://www.youtube.com/shorts/example",
+  visibleText: "Steak restaurant price comparison",
+  sourceUrl: "https://www.youtube.com/",
+  localContext: "Steak restaurant price comparison short",
+  pageType: "social_feed",
+  externalSignals: [
+    {
+      source: "Known bad domains",
+      level: "Low",
+      label: "No local blocklist match",
+      detail: "The bundled list did not match this domain.",
+      score: 0,
+    },
+    {
+      source: "Google Safe Browsing",
+      level: "Low",
+      label: "No threat match",
+      detail: "Google Safe Browsing returned no known threat for this URL.",
+      score: 0,
+    },
+  ],
+});
+assert.equal(youtubeCleanLookup.level, "Low", `clean YouTube lookup expected Low, got ${youtubeCleanLookup.level}`);
+assert.equal(youtubeCleanLookup.scamType, "no clear scam pattern", "negative threat lookups must never render confirmed malicious destination");
+
+const unrelatedNeighborContext = scoring.scoreDestination({
+  url: "https://www.youtube.com/watch?v=benign",
+  visibleText: "The Built a RAG Project as a Student",
+  sourceUrl: "https://www.youtube.com/",
+  localContext: "Neighboring recommendation discusses IRS tax delivery scams",
+  pageType: "social_feed",
+  externalSignals: [],
+});
+assert.notEqual(unrelatedNeighborContext.scamType, "brand impersonation", "unrelated nearby context must not create brand impersonation");
+assert.ok(!unrelatedNeighborContext.signals.some((signal) => signal.type === "brand-impersonation"), "brand analysis must use link evidence, not neighboring container text");
+
+const wikipediaPhishingArticle = scoring.scoreDestination({
+  url: "https://en.wikipedia.org/wiki/Phishing",
+  visibleText: "Phishing article",
+  sourceUrl: "https://www.google.com/search?q=phishing",
+  localContext: "Wikipedia article explaining Microsoft and bank phishing login credential theft.",
+  pageType: "news_article",
+});
+assert.ok(!wikipediaPhishingArticle.signals.some((signal) => signal.type === "brand-impersonation"), "Wikipedia phishing article must not be treated as brand impersonation");
+
+const microsoftSecurityBlog = scoring.scoreDestination({
+  url: "https://security.example.org/blog/microsoft-phishing-research",
+  visibleText: "Security research: Microsoft phishing scams",
+  sourceUrl: "https://www.google.com/search?q=microsoft+phishing",
+  localContext: "This security blog discusses how attackers impersonate Microsoft login pages and steal credentials.",
+  pageType: "news_article",
+});
+assert.ok(!microsoftSecurityBlog.signals.some((signal) => signal.type === "brand-impersonation"), "security blog discussion must remain a brand reference, not impersonation");
+
+const chatgptPhishingDiscussion = scoring.scoreDestination({
+  url: "https://chatgpt.com/c/example",
+  visibleText: "ChatGPT phishing discussion",
+  sourceUrl: "https://chatgpt.com/",
+  localContext: "Discussion explaining Microsoft impersonation, login security keywords, and phishing prevention.",
+  pageType: "dashboard",
+});
+assert.equal(chatgptPhishingDiscussion.level, "Low", `ChatGPT phishing discussion expected Low, got ${chatgptPhishingDiscussion.level}`);
+assert.ok(!chatgptPhishingDiscussion.signals.some((signal) => signal.type === "brand-impersonation"), "ChatGPT discussion must not create Microsoft impersonation");
+
+const fakeMicrosoftLogin = scoring.scoreSensitiveAction({
+  currentUrl: "https://microsoft-account-verify.top/login",
+  formText: "Microsoft 365. Sign in to your Microsoft account. Enter your password to continue.",
+  fieldTypes: ["email", "password"],
+  pageType: "login_page",
+});
+assert.equal(fakeMicrosoftLogin.level, "High", `fake Microsoft login expected High, got ${fakeMicrosoftLogin.level} (${fakeMicrosoftLogin.score})`);
+assert.ok(fakeMicrosoftLogin.signals.some((signal) => signal.type === "brand-impersonation"), "fake Microsoft login must include impersonation evidence");
+
+const presidentialServiceAwards = scoring.scoreDestination({
+  url: "https://presidentialserviceawards.gov/",
+  visibleText: "Presidential Service Awards",
+  sourceUrl: "https://www.projects-abroad.org/volunteer-abroad/presidential-service-award/",
+  localContext: "Visit the official Presidential Volunteer Service Award program.",
+  pageType: "generic_page",
+});
+assert.equal(presidentialServiceAwards.level, "Low", `presidentialserviceawards.gov expected Low, got ${presidentialServiceAwards.level} (${presidentialServiceAwards.score})`);
+assert.ok(!presidentialServiceAwards.signals.some((signal) => signal.label === "Random-looking domain"), "readable long .gov domain must not be classified as random-looking");
+
+const readableLongDomain = scoring.analyzeUrl("https://communityvolunteerawards.org/", "");
+assert.ok(!readableLongDomain.some((signal) => signal.label === "Random-looking domain"), "long alphabetic compound domains are not random merely because of length");
+
+const excessiveHyphenDomain = scoring.analyzeUrl("https://microsoft-security-verify-login-2025.com/", "");
+assert.ok(excessiveHyphenDomain.some((signal) => signal.label === "Random-looking domain"), "excessive hyphens and digits should remain a domain-quality warning");
+
+const generatedMixedDomain = scoring.analyzeUrl("https://a8f29c7b4d61e903xq.top/", "");
+assert.ok(generatedMixedDomain.some((signal) => signal.label === "Random-looking domain"), "long mixed generated labels should remain suspicious");
+
+const maliciousTaxDelivery = scoring.scoreDestination({
+  url: "https://irs-refund-delivery-fee.top/claim",
+  visibleText: "Claim IRS tax refund",
+  sourceUrl: "https://mail.example.com/message",
+  localContext: "IRS tax refund pending. Pay a delivery fee to release your package.",
+  pageType: "email_message",
+});
+assert.equal(maliciousTaxDelivery.level, "High", `malicious IRS/refund/delivery destination expected High, got ${maliciousTaxDelivery.level} (${maliciousTaxDelivery.score})`);
+assert.ok(/delivery|tax/.test(maliciousTaxDelivery.scamType), `malicious tax/delivery page needs evidence-based category, got ${maliciousTaxDelivery.scamType}`);
+
+assert.equal(scoring.getRegistrableDomain("https://student.github.io/login"), "student.github.io", "private suffix github.io must be respected");
+assert.equal(scoring.getRegistrableDomain("https://secure.example.co.uk/login"), "example.co.uk", "multi-label public suffix must be respected");
+assert.equal(scoring.getFallbackRegistrableDomain("student.github.io"), "student.github.io", "fallback must preserve github.io tenant boundary");
+assert.equal(scoring.getFallbackRegistrableDomain("project.vercel.app"), "project.vercel.app", "fallback must preserve vercel.app tenant boundary");
+
+const educationalSecurityLink = scoring.scoreDestination({
+  url: "https://securityblog.example.com/microsoft-phishing",
+  visibleText: "Security research: Microsoft phishing scams",
+  sourceUrl: "https://www.google.com/search?q=microsoft+phishing",
+  localContext: "This security blog discusses how attackers impersonate Microsoft login pages and steal credentials.",
+  pageType: "search_results",
+});
+assert.equal(educationalSecurityLink.level, "Low", `educational security article expected Low, got ${educationalSecurityLink.level} (${educationalSecurityLink.score})`);
+assert.ok(!educationalSecurityLink.signals.some((signal) => signal.type === "interaction-context"), "discussion context must suppress risky local link context");
+
+const benignDownloadModal = scoring.scorePredatoryPopup({
+  localText: "Download our browser extension securely. Close",
+  overlayLike: true,
+  weakDismissal: false,
+});
+assert.equal(benignDownloadModal.level, "Low", `ordinary download modal expected Low, got ${benignDownloadModal.level}`);
+
+const supportScareware = scoring.scorePredatoryPopup({
+  localText: "Microsoft security warning. Virus detected. Call now at 800-555-1212 and install remote access support.",
+  overlayLike: true,
+  weakDismissal: true,
+});
+assert.equal(supportScareware.level, "High", `multi-signal support scareware expected High, got ${supportScareware.level}`);
+
+assert.equal(scoring.shouldInterceptLink({ level: "Low", score: 0 }), false, "Low-risk links must keep native navigation");
+assert.equal(scoring.shouldInterceptLink({ level: "Medium", score: 45 }), false, "Medium-risk links must not be blocked");
+assert.equal(scoring.shouldInterceptLink({ level: "High", score: 90 }), true, "High-risk links must be intercepted");
+assert.equal(scoring.shouldShowRiskIndicator({ level: "Low", score: 0, signals: [] }), false, "safe links must not show cursor-following UI");
+assert.equal(scoring.shouldShowRiskIndicator({ level: "Medium", score: 35, signals: [{ type: "url" }] }), true, "Medium links should show a caution indicator");
+assert.equal(scoring.shouldShowRiskIndicator({ level: "High", score: 90, signals: [{ type: "notification-trap" }] }), true, "High links should show a strong indicator");
+assert.equal(scoring.shouldPreserveNativeClick({ ctrlKey: true }), true, "Ctrl-click must keep native behavior");
+assert.equal(scoring.shouldPreserveNativeClick({ shiftKey: true }), true, "Shift-click must keep native behavior");
+assert.equal(scoring.shouldPreserveNativeClick({ button: 1 }), true, "middle-click must keep native behavior");
+assert.equal(scoring.shouldPreserveNativeClick({ download: true }), true, "download links must keep native behavior");
+assert.equal(scoring.shouldPreflightLink({
+  href: "https://external.example/path",
+  sourceUrl: "https://source.example/page",
+  localResult: { level: "Low", score: 0 },
+}), true, "outbound links should receive a bounded preflight check");
+assert.equal(scoring.shouldPreflightLink({
+  href: "https://source.example/next",
+  sourceUrl: "https://source.example/page",
+  localResult: { level: "Low", score: 0 },
+}), false, "same-site Low links should preserve native navigation");
+assert.equal(scoring.shouldPreflightLink({
+  href: "https://accounts.source.example/verify",
+  sourceUrl: "https://source.example/page",
+  localResult: {
+    level: "Medium",
+    score: 42,
+    signals: [{
+      type: "sensitive-form",
+      label: "Password verification",
+      detail: "This login asks for a password and account verification.",
+    }],
+  },
+}), true, "same-site Medium sensitive login links should receive a bounded preflight check");
+assert.equal(scoring.shouldPreflightLink({
+  href: "https://source.example/events",
+  sourceUrl: "https://source.example/page",
+  localResult: {
+    level: "Medium",
+    score: 31,
+    signals: [{
+      type: "urgency",
+      label: "Event deadline",
+      detail: "Registration closes Friday.",
+    }],
+  },
+}), false, "same-site Medium benign links should preserve native navigation");
+
+const ordinaryCaptchaRelease = scoring.scorePermissionTrap({
+  localText: "Confirm you are human. Select every square containing a bicycle. Verify.",
+  pageType: "generic_page",
+  sparsePage: true,
+  actionControl: true,
+});
+assert.equal(ordinaryCaptchaRelease.level, "Low", "ordinary CAPTCHA without notification permission must remain Low");
+
+const quotedTrapArticle = scoring.scorePermissionTrap({
+  localText: "Security article: scammers may say Press Allow to prove you are not a robot. Do not click Allow.",
+  pageType: "news_article",
+  overlayLike: false,
+  sparsePage: false,
+  actionControl: false,
+});
+assert.equal(quotedTrapArticle.level, "Low", "security article quoting a notification trap must remain Low");
+
+const fakePlayerUpdate = scoring.scorePredatoryPopup({
+  localText: "Your video player is outdated. Install the required player update to continue watching. Download update.",
+  overlayLike: true,
+  weakDismissal: true,
+});
+assert.equal(fakePlayerUpdate.level, "High", `forced fake player update expected High, got ${fakePlayerUpdate.level} (${fakePlayerUpdate.score})`);
+assert.equal(fakePlayerUpdate.primaryRisk.title, "Suspicious Download Prompt", "forced update should use the download transparency label");
+
+const fakeChromeUpdate = scoring.scorePredatoryPopup({
+  localText: "Chrome is outdated. Download the required browser update now to continue and protect your device.",
+  overlayLike: true,
+  weakDismissal: true,
+});
+assert.equal(fakeChromeUpdate.level, "High", `fake Chrome update expected High, got ${fakeChromeUpdate.level} (${fakeChromeUpdate.score})`);
+
+const phoneScareware = scoring.scorePredatoryPopup({
+  localText: "Virus detected. Security scan required. Call Microsoft Support now at 1-888-555-0199.",
+  overlayLike: true,
+  weakDismissal: true,
+});
+assert.equal(phoneScareware.level, "High", `phone scareware expected High, got ${phoneScareware.level} (${phoneScareware.score})`);
+
+const remoteSupportScareware = scoring.scorePredatoryPopup({
+  localText: "Malware detected. Install AnyDesk and give our technician remote access to fix your computer.",
+  overlayLike: true,
+  weakDismissal: true,
+});
+assert.equal(remoteSupportScareware.level, "High", `remote-access scareware expected High, got ${remoteSupportScareware.level} (${remoteSupportScareware.score})`);
+
+const normalDownloadModal = scoring.scorePredatoryPopup({
+  localText: "Download our browser extension securely. Close",
+  overlayLike: true,
+  weakDismissal: false,
+});
+assert.equal(normalDownloadModal.level, "Low", "normal download modal with clear dismissal must remain Low");
+
+const officialDownload = scoring.scorePage({
+  url: "https://www.google.com/chrome/",
+  pageText: "Download Chrome. Get the official browser installer for your operating system.",
+  pageType: "generic_page",
+  domSignals: [],
+  externalSignals: [],
+});
+assert.equal(officialDownload.level, "Low", "trusted official download page without pressure must remain Low");
+
+const backgroundSource = fs.readFileSync(path.join(__dirname, "..", "background.js"), "utf8");
+const scoreLinkIntentStart = backgroundSource.indexOf("async function scoreLinkIntent");
+const scoreLinkIntentEnd = backgroundSource.indexOf("function getStorage", scoreLinkIntentStart);
+const scoreLinkIntentSource = scoreLinkIntentStart >= 0 && scoreLinkIntentEnd > scoreLinkIntentStart
+  ? backgroundSource.slice(scoreLinkIntentStart, scoreLinkIntentEnd)
+  : "";
+assert.ok(scoreLinkIntentSource, "scoreLinkIntent source should be available for the no-navigation regression guard");
+assert.ok(!/\bfetch\s*\(\s*url\s*[,)]/.test(scoreLinkIntentSource), "pre-click scoring must never fetch the candidate destination URL");
+assert.ok(!/chrome\.tabs\.(?:update|create)|location\.(?:assign|replace)|window\.open/.test(scoreLinkIntentSource), "pre-click scoring must not navigate the active browser session");
+
+console.log(`Passed ${fixtures.length + 106} ClariFi scoring fixtures.`);

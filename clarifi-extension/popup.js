@@ -8,10 +8,100 @@ const CONFIG_KEYS = {
   backendUrl: "clarifiBackendUrl",
   userToken: "clarifiUserToken",
 };
+const PREFERENCE_KEYS = {
+  quietMode: "clarifiQuietMode",
+  suppressedSites: "clarifiLowRiskSuppressedSites",
+};
 
 let mutedState = false;
 let currentResult = null;
 let toastTimer;
+let quietModeSetting = true;
+let currentSiteSuppressed = false;
+let currentSiteHost = "";
+
+function normalizeHostname(url) {
+  try {
+    return new URL(url).hostname.replace(/^www\./, "").toLowerCase();
+  } catch (_) {
+    return "";
+  }
+}
+
+function renderProtectionStatus() {
+  const status = $("protection-status");
+  if (currentResult?.level === "High") {
+    status.textContent = "Protected · intervention active";
+    status.className = "protection-status high";
+    return;
+  }
+  if (currentResult?.level === "Medium") {
+    status.textContent = "Protected · caution detected";
+    status.className = "protection-status medium";
+    return;
+  }
+  status.textContent = quietModeSetting || currentSiteSuppressed
+    ? "Protected · quiet on safe actions"
+    : "Protected · monitoring risky actions";
+  status.className = "protection-status";
+}
+
+function loadInteractionPreferences() {
+  chrome.tabs.query({ active: true, currentWindow: true }, (tabs) => {
+    currentSiteHost = normalizeHostname(tabs[0]?.url || currentResult?.url || "");
+    chrome.storage.sync.get([PREFERENCE_KEYS.quietMode, PREFERENCE_KEYS.suppressedSites], (data) => {
+      quietModeSetting = data[PREFERENCE_KEYS.quietMode] !== false;
+      const sites = Array.isArray(data[PREFERENCE_KEYS.suppressedSites])
+        ? data[PREFERENCE_KEYS.suppressedSites]
+        : [];
+      currentSiteSuppressed = Boolean(currentSiteHost && sites.includes(currentSiteHost));
+      $("setting-quiet-mode").checked = quietModeSetting;
+      $("setting-site-suppressed").checked = currentSiteSuppressed;
+      $("setting-site-suppressed").disabled = !currentSiteHost;
+      $("setting-site-host").textContent = currentSiteHost
+        ? `${currentSiteHost} · high-risk warnings remain active.`
+        : "Open a normal webpage to configure this option.";
+      renderProtectionStatus();
+    });
+  });
+}
+
+function createElement(tag, options = {}) {
+  const element = document.createElement(tag);
+  if (options.className) element.className = options.className;
+  if (options.text !== undefined) element.textContent = String(options.text);
+  return element;
+}
+
+function showEmpty(containerId, text) {
+  $(containerId).replaceChildren(createElement("div", { className: "empty-state", text }));
+}
+
+function createChip(level, text = level) {
+  return createElement("span", {
+    className: `chip ${levelClass(level)}`,
+    text,
+  });
+}
+
+function createResultRow({ rowClass, chipLevel, chipText, title, body, quote, icon }) {
+  const row = createElement("div", { className: rowClass });
+  row.append(icon !== undefined
+    ? createElement("span", { className: "action-icon", text: icon })
+    : createChip(chipLevel, chipText));
+
+  const content = createElement("div", { className: "row-content" });
+  content.append(createElement("div", { className: "row-title", text: title }));
+  content.append(createElement("div", { className: "row-body", text: body }));
+  if (quote) {
+    content.append(createElement("div", {
+      className: "row-body row-quote",
+      text: `"${quote}"`,
+    }));
+  }
+  row.append(content);
+  return row;
+}
 
 function levelClass(level) {
   return level?.toLowerCase() === "high" ? "high"
@@ -33,12 +123,11 @@ function riskLabel(score, trusted) {
 }
 
 function scoreDesc(score, trusted, flagCount, externalStatus, combination) {
-  if (trusted && score < 25) return "This is a well-known trusted domain. Stay alert if the page content seems unusual.";
-  const suffix = externalStatus === "checking" ? " External checks are still running." : "";
-  const combo = combination && combination !== "no major combination" ? ` Combination: ${combination}.` : "";
-  if (score >= 60) return `${flagCount} risky moment${flagCount !== 1 ? "s" : ""} detected.${combo} Verify before clicking or typing.${suffix}`;
-  if (score >= 25) return `${flagCount} warning sign${flagCount !== 1 ? "s" : ""} found.${combo} ClariFi will interrupt high-risk actions.${suffix}`;
-  return `No major click or sensitive-input risk detected on this page.${suffix}`;
+  if (trusted && score < 25) return "ClariFi found no risky interaction on this trusted domain.";
+  const suffix = externalStatus === "checking" ? " External reputation checks are still running." : "";
+  if (score >= 60) return `ClariFi will stop the risky action and explain what to verify.${suffix}`;
+  if (score >= 25) return `ClariFi found a reason to pause, but not enough evidence for a hard block.${suffix}`;
+  return `No important click, permission, download, form, or payment risk detected.${suffix}`;
 }
 
 function formatFlagType(type) {
@@ -60,14 +149,16 @@ function render(result) {
   currentResult = result;
   if (!result) {
     $("domain-pill").textContent = "No data";
-    $("score-num").textContent = "-";
+    $("score-num").textContent = "Confidence --";
+    $("risk-title").textContent = "No interaction result";
     $("score-desc").textContent = "Open a webpage to run a scan.";
     $("scam-type").textContent = "No intent signal";
     $("risk-badge").textContent = "No scan";
-    $("flag-list").innerHTML = `<div class="empty-state">Navigate to a page to scan it.</div>`;
-    $("signal-list").innerHTML = `<div class="empty-state">No signal data yet.</div>`;
-    $("action-list").innerHTML = `<div class="empty-state">Complete a scan to see recommendations.</div>`;
+    showEmpty("flag-list", "Navigate to a page to scan it.");
+    showEmpty("signal-list", "No signal data yet.");
+    showEmpty("action-list", "Complete a scan to see recommendations.");
     renderAi(null);
+    renderProtectionStatus();
     return;
   }
 
@@ -78,43 +169,48 @@ function render(result) {
   }
 
   const score = result.score;
-  const circumference = 213.6;
-  const fill = $("ring-fill");
-  fill.style.strokeDashoffset = circumference - (score / 100) * circumference;
-  fill.style.stroke = scoreColor(result.score);
-  $("score-num").textContent = result.trusted && score < 25 ? "OK" : score;
+  const explanation = result.primaryRisk || globalThis.ClariFiScoring?.primaryRiskExplanation(result) || {
+    title: score >= 25 ? "Check This Interaction" : "No Risky Interaction Detected",
+    what: "",
+    action: "",
+  };
+  $("score-num").textContent = `Confidence ${score}/100`;
+  $("risk-mark").textContent = result.level === "High" ? "!" : result.level === "Medium" ? "?" : "OK";
+  $("risk-mark").className = `risk-mark ${levelClass(result.level)}`;
+  $("risk-title").textContent = explanation.title;
 
   const badge = $("risk-badge");
   badge.textContent = riskLabel(result.score, result.trusted);
   badge.className = `risk-badge ${result.trusted && result.score < 25 ? "low" : levelClass(result.level)}`;
-  $("score-desc").textContent = scoreDesc(result.score, result.trusted, result.flags?.length || 0, result.externalStatus, result.combination);
+  $("score-desc").textContent = explanation.what || scoreDesc(result.score, result.trusted, result.flags?.length || 0, result.externalStatus, result.combination);
   const pageType = result.pageType ? result.pageType.replace(/_/g, " ") : "unknown page";
   const mode = result.interactionMode === "preclick_only" ? "Pre-click only" : "Page + interaction";
   const safeReason = result.safeReason || (result.score < 25 ? "No page-level scam detected." : "");
-  $("scam-type").textContent = `${pageType} - ${mode} - ${result.scanStatus || result.externalStatus || "scanned"}${safeReason ? ` - ${safeReason}` : result.scamType ? ` - ${result.scamType}` : ""}`;
+  $("scam-type").textContent = safeReason
+    ? `${mode} - ${safeReason}`
+    : `${mode} - ${explanation.action || result.scamType || pageType}`;
 
   renderFlags(result.flags || []);
   renderSignals(result);
   renderActions(result);
   renderAi(result);
+  renderProtectionStatus();
   loadAudit();
 }
 
 function renderFlags(flags) {
   if (!flags.length) {
-    $("flag-list").innerHTML = `<div class="empty-state">No inline flags on this page.</div>`;
+    showEmpty("flag-list", "No inline flags on this page.");
     return;
   }
-  $("flag-list").innerHTML = flags.map((flag) => `
-    <div class="flag-row">
-      <span class="chip ${levelClass(flag.risk)}">${flag.risk}</span>
-      <div class="row-content">
-        <div class="row-title">${formatFlagType(flag.type)}</div>
-        <div class="row-body">${flag.reason}</div>
-        ${flag.text ? `<div class="row-body" style="margin-top:3px;font-style:italic;opacity:.7">"${escapeHtml(flag.text)}"</div>` : ""}
-      </div>
-    </div>
-  `).join("");
+  $("flag-list").replaceChildren(...flags.map((flag) => createResultRow({
+    rowClass: "flag-row",
+    chipLevel: flag.risk,
+    chipText: flag.risk,
+    title: formatFlagType(flag.type),
+    body: flag.reason,
+    quote: flag.text,
+  })));
 }
 
 function renderSignals(result) {
@@ -130,28 +226,23 @@ function renderSignals(result) {
     ...(result.externalSignals || []),
   ];
 
-  $("signal-list").innerHTML = signals.map((signal) => `
-    <div class="signal-row">
-      <span class="chip ${levelClass(signal.level)}">${signal.level}</span>
-      <div class="row-content">
-        <div class="row-title">${signal.label}</div>
-        <div class="row-body">${signal.source ? `${signal.source}: ` : ""}${signal.detail}</div>
-      </div>
-    </div>
-  `).join("");
+  $("signal-list").replaceChildren(...signals.map((signal) => createResultRow({
+    rowClass: "signal-row",
+    chipLevel: signal.level,
+    chipText: signal.level,
+    title: signal.label,
+    body: `${signal.source ? `${signal.source}: ` : ""}${signal.detail || ""}`,
+  })));
 }
 
 function renderActions(result) {
   const actions = buildActions(result);
-  $("action-list").innerHTML = actions.map((action) => `
-    <div class="action-row">
-      <span class="action-icon">${action.icon}</span>
-      <div class="row-content">
-        <div class="row-title">${action.title}</div>
-        <div class="row-body">${action.body}</div>
-      </div>
-    </div>
-  `).join("");
+  $("action-list").replaceChildren(...actions.map((action) => createResultRow({
+    rowClass: "action-row",
+    icon: action.icon,
+    title: action.title,
+    body: action.body,
+  })));
 }
 
 function renderAudit(data) {
@@ -163,47 +254,55 @@ function renderAudit(data) {
   ].sort((a, b) => (b.at || 0) - (a.at || 0)).slice(0, 12);
 
   if (!rows.length) {
-    $("audit-list").innerHTML = `<div class="empty-state">No high-risk clicks, overrides, or feedback logged yet.</div>`;
+    showEmpty("audit-list", "No high-risk clicks, overrides, or feedback logged yet.");
     return;
   }
 
-  $("audit-list").innerHTML = rows.map((item) => {
+  $("audit-list").replaceChildren(...rows.map((item) => {
     const host = (() => {
       try { return new URL(item.url).hostname; } catch (_) { return item.url || "Unknown URL"; }
     })();
     const time = item.at ? new Date(item.at).toLocaleString() : "recently";
-    return `
-      <div class="signal-row">
-        <span class="chip ${levelClass(item.level || (item.score >= 60 ? "High" : item.score >= 30 ? "Medium" : "Low"))}">${item.score ?? "FB"}</span>
-        <div class="row-content">
-          <div class="row-title">${escapeHtml(item.type)} - ${escapeHtml(host)}</div>
-          <div class="row-body">${escapeHtml(item.scamType || item.verdict || "risk event")} - ${escapeHtml(time)}</div>
-        </div>
-      </div>
-    `;
-  }).join("");
+    const level = item.level || (item.score >= 60 ? "High" : item.score >= 30 ? "Medium" : "Low");
+    return createResultRow({
+      rowClass: "signal-row",
+      chipLevel: level,
+      chipText: item.score ?? "FB",
+      title: `${item.type} - ${host}`,
+      body: `${item.scamType || item.verdict || "risk event"} - ${time}`,
+    });
+  }));
 }
 
 function renderAi(result) {
   const card = $("ai-card");
   if (!result) {
-    card.innerHTML = `<div class="empty-state">Run a page scan before using AI explanation.</div>`;
+    showEmpty("ai-card", "Run a page scan before using AI explanation.");
     return;
   }
   if (result.ai?.summary) {
     const patterns = Array.isArray(result.ai.patterns) ? result.ai.patterns : [];
-    card.innerHTML = `
-      <strong>${escapeHtml(result.ai.summary)}</strong>
-      ${patterns.length ? patterns.map((item) => `<div class="row-body">- ${escapeHtml(String(item))}</div>`).join("") : ""}
-      ${result.ai.recommendedAction ? `<div class="row-body" style="margin-top:8px">${escapeHtml(result.ai.recommendedAction)}</div>` : ""}
-    `;
+    const children = [createElement("strong", { text: result.ai.summary })];
+    patterns.forEach((item) => {
+      children.push(createElement("div", { className: "row-body", text: `- ${String(item)}` }));
+    });
+    if (result.ai.recommendedAction) {
+      children.push(createElement("div", {
+        className: "row-body ai-recommendation",
+        text: result.ai.recommendedAction,
+      }));
+    }
+    card.replaceChildren(...children);
     return;
   }
   if (result.aiStatus === "failed") {
-    card.innerHTML = `<strong>AI scan failed</strong>The base scan still works. Check your Vercel endpoint and try again.`;
+    card.replaceChildren(
+      createElement("strong", { text: "AI scan failed" }),
+      document.createTextNode("The base scan still works. Check your configured endpoint and try again.")
+    );
     return;
   }
-  card.innerHTML = `<div class="empty-state">AI scan is optional. Enable it in Settings and run it when you want deeper explanation.</div>`;
+  showEmpty("ai-card", "AI scan is optional. Enable it in Settings and run it when you want deeper explanation.");
 }
 
 function buildActions(result) {
@@ -217,15 +316,11 @@ function buildActions(result) {
   if (result.flags?.some((flag) => flag.type === "sensitive-form")) {
     actions.push({ icon: "!", title: "Do not enter personal data", body: "This page requests sensitive information that may not fit its claimed purpose." });
   }
-  if (result.flags?.some((flag) => flag.type === "urgency")) {
-    actions.push({ icon: "II", title: "Pause before clicking", body: "Urgency tactics are designed to rush you. Verify the source independently." });
-  }
   if (result.flags?.some((flag) => flag.type === "link-mismatch")) {
     actions.push({ icon: "->", title: "Verify before the click", body: "Hover links and check the ClariFi pre-click preview before opening anything external." });
   }
-  if (result.scamType && result.scamType !== "no clear scam pattern") {
-    actions.push({ icon: "ID", title: `Pattern: ${result.scamType}`, body: "This label helps you understand the likely attacker intent instead of treating every warning the same." });
-  }
+  const explanation = result.primaryRisk || globalThis.ClariFiScoring?.primaryRiskExplanation(result);
+  if (explanation?.action) actions.unshift({ icon: "!", title: explanation.title, body: explanation.action });
   actions.push({ icon: "www", title: "Navigate directly", body: "If this claims to be from a brand you know, close this tab and go to the official site directly." });
   return actions;
 }
@@ -255,8 +350,10 @@ function loadConfig() {
     $("setting-ai-enabled").checked = Boolean(config[CONFIG_KEYS.aiEnabled]);
     $("setting-backend-url").value = config[CONFIG_KEYS.backendUrl] || "https://clarifihq.com";
     $("setting-ai-endpoint").value = config[CONFIG_KEYS.aiEndpoint] || "";
-    $("setting-safe-key").value = config[CONFIG_KEYS.safeBrowsingKey] || "";
-    $("setting-user-token").value = config[CONFIG_KEYS.userToken] || "";
+    $("setting-safe-key").value = "";
+    $("setting-safe-key").placeholder = config.safeBrowsingConfigured ? "Configured - enter to replace" : "Not configured";
+    $("setting-user-token").value = "";
+    $("setting-user-token").placeholder = config.userTokenConfigured ? "Connected - enter to replace" : "Not connected";
   });
 }
 
@@ -269,16 +366,6 @@ function loadPlan() {
 
 function loadAudit() {
   chrome.runtime.sendMessage({ type: "GET_AUDIT_LOG" }, (response) => renderAudit(response || {}));
-}
-
-function escapeHtml(value) {
-  return String(value).replace(/[&<>"']/g, (char) => ({
-    "&": "&amp;",
-    "<": "&lt;",
-    ">": "&gt;",
-    '"': "&quot;",
-    "'": "&#039;",
-  }[char]));
 }
 
 document.querySelectorAll(".tab").forEach((btn) => {
@@ -321,7 +408,7 @@ $("btn-block").addEventListener("click", () => {
 });
 
 $("btn-ai-scan").addEventListener("click", () => {
-  $("ai-card").innerHTML = `<div class="empty-state">Running AI explanation scan...</div>`;
+  showEmpty("ai-card", "Running AI explanation scan...");
   chrome.runtime.sendMessage({ type: "RUN_AI_SCAN" }, (response) => {
     if (!response?.ok) showToast(response?.error || "AI scan failed");
     loadResult();
@@ -341,6 +428,32 @@ $("btn-save-settings").addEventListener("click", () => {
   }, () => {
     showToast("Settings saved locally");
     loadPlan();
+  });
+});
+
+$("setting-quiet-mode").addEventListener("change", () => {
+  quietModeSetting = $("setting-quiet-mode").checked;
+  chrome.storage.sync.set({ [PREFERENCE_KEYS.quietMode]: quietModeSetting }, () => {
+    renderProtectionStatus();
+    showToast(quietModeSetting ? "Quiet Mode enabled" : "Quiet Mode disabled");
+  });
+});
+
+$("setting-site-suppressed").addEventListener("change", () => {
+  if (!currentSiteHost) return;
+  chrome.storage.sync.get([PREFERENCE_KEYS.suppressedSites], (data) => {
+    const sites = new Set(Array.isArray(data[PREFERENCE_KEYS.suppressedSites])
+      ? data[PREFERENCE_KEYS.suppressedSites]
+      : []);
+    if ($("setting-site-suppressed").checked) sites.add(currentSiteHost);
+    else sites.delete(currentSiteHost);
+    currentSiteSuppressed = sites.has(currentSiteHost);
+    chrome.storage.sync.set({ [PREFERENCE_KEYS.suppressedSites]: [...sites].sort() }, () => {
+      renderProtectionStatus();
+      showToast(currentSiteSuppressed
+        ? "Low-risk hints hidden on this site"
+        : "Low-risk hints restored on this site");
+    });
   });
 });
 
@@ -379,6 +492,7 @@ function submitFeedback(verdict) {
 }
 
 loadConfig();
+loadInteractionPreferences();
 loadPlan();
 loadAudit();
 loadResult();

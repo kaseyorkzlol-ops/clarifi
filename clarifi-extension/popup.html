@@ -19,20 +19,17 @@
       </div>
       <div class="domain-pill" id="domain-pill">Loading...</div>
     </header>
+    <div class="protection-status" id="protection-status">Protected · checking this page</div>
 
     <div class="score-section" id="score-section">
       <div class="score-wrap">
-        <svg class="score-ring-svg" viewBox="0 0 80 80" width="80" height="80">
-          <circle class="ring-bg" cx="40" cy="40" r="34" stroke-width="6"/>
-          <circle class="ring-fill" id="ring-fill" cx="40" cy="40" r="34" stroke-width="6"
-            stroke-dasharray="213.6" stroke-dashoffset="213.6"
-            stroke-linecap="round" transform="rotate(-90 40 40)"/>
-        </svg>
-        <div class="score-num" id="score-num">-</div>
+        <div class="risk-mark" id="risk-mark" aria-hidden="true">i</div>
+        <div class="score-num" id="score-num">Confidence --</div>
       </div>
       <div class="score-meta">
         <div class="risk-badge" id="risk-badge">Scanning...</div>
-        <div class="score-desc" id="score-desc">Watching for risky click and input moments.</div>
+        <div class="risk-title" id="risk-title">Checking risky interactions</div>
+        <div class="score-desc" id="score-desc">Watching clicks, permissions, downloads, and sensitive forms.</div>
         <div class="scam-type" id="scam-type">Waiting for intent signal</div>
       </div>
     </div>
@@ -64,9 +61,9 @@
           <div class="empty-state">Complete a scan to see recommendations.</div>
         </div>
         <div class="feedback-row">
-          <button class="btn-ghost" id="btn-feedback-safe">Looks safe</button>
-          <button class="btn-ghost" id="btn-feedback-helpful">Helpful warning</button>
-          <button class="btn-report" id="btn-feedback-false">False alarm</button>
+          <button class="btn-ghost" id="btn-feedback-helpful">Correct warning</button>
+          <button class="btn-report" id="btn-feedback-false">Incorrect warning</button>
+          <button class="btn-ghost" id="btn-feedback-safe">This page looks safe</button>
           <button class="btn-report" id="btn-feedback-missed">Missed scam</button>
         </div>
       </div>
@@ -86,6 +83,20 @@
 
       <div class="panel" id="panel-settings">
         <div class="plan-status" id="plan-status">Plan: checking...</div>
+        <label class="setting-toggle">
+          <span>
+            <strong>Quiet Mode</strong>
+            <small>Hides low-risk hints on reputable sites. Risky actions still trigger warnings.</small>
+          </span>
+          <input id="setting-quiet-mode" type="checkbox">
+        </label>
+        <label class="setting-toggle">
+          <span>
+            <strong>Don't show low-risk hints on this site</strong>
+            <small id="setting-site-host">High-risk warnings remain active.</small>
+          </span>
+          <input id="setting-site-suppressed" type="checkbox">
+        </label>
         <label class="setting-toggle">
           <span>
             <strong>AI explanation scan</strong>
@@ -110,6 +121,7 @@
           <input id="setting-user-token" type="password" placeholder="Used for Pro, blocklist, and metrics sync">
         </label>
         <button class="btn-primary full" id="btn-save-settings">Save settings</button>
+        <a class="beta-privacy-link" href="beta-privacy.html" target="_blank" rel="noopener">Beta limitations &amp; privacy</a>
       </div>
     </div>
 
@@ -122,6 +134,8 @@
   </div>
 
   <div class="toast" id="toast"></div>
+  <script src="vendor/tldts.min.js"></script>
+  <script src="scoring.js"></script>
   <script src="popup.js"></script>
 </body>
 </html>

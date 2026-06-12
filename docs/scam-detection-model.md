@@ -1,6 +1,6 @@
 # ClariFi Scam Detection Model
 
-ClariFi is an interaction-risk shield. It does not try to decide whether a whole page is scary. It decides whether the user is about to take a risky action: opening an outbound destination, entering a secret, submitting a form, downloading/attaching something, or following a permission trap.
+ClariFi is an interaction-risk shield. It does not try to decide whether a whole page is scary. It decides whether the user is about to take a risky action: opening an outbound destination, entering a secret, submitting a sensitive form, or following a permission trap. Attachment and download inspection are not claimed until dedicated handling is implemented.
 
 ## Research Basis
 
@@ -34,6 +34,8 @@ Destination signals:
 - Suspicious path keywords tied to account, billing, shipping, refund, login, prize, wallet, or security flows.
 - Known-bad domain and Safe Browsing matches.
 
+External lookups are cached. A deliberate link hover starts a delayed preflight lookup; ordinary page rendering does not send every visible link to an external service. Confirmed Safe Browsing, bundled blocklist, and personal blocklist matches force High regardless of additive score.
+
 Sensitive-action signals:
 
 - Password fields.
@@ -44,6 +46,15 @@ Sensitive-action signals:
 Permission-trap signals:
 
 - Local text such as "Click Allow to confirm you are not a robot" or "Enable notifications to continue."
+
+Predatory popup signals require combinations:
+
+- Blocking overlay structure.
+- Security, infection, VPN, or browser-lock claim.
+- Forced permission, call, remote-access, or software-install action.
+- Phone number, irreversible payment request, or missing clear dismissal.
+
+Generic words such as "browser," "support," "securely," or "download" are not sufficient alone.
 
 ## Signals ClariFi Intentionally Ignores
 
@@ -68,7 +79,7 @@ The following page types have ambient page risk capped at Low:
 - `dashboard`
 - `news_article`
 
-On these pages, ClariFi may still mark or warn on an individual suspicious outbound link, attachment, form, or permission trap. The container page itself stays Low because the user has not yet taken a risky action.
+On these pages, ClariFi may still warn on an individual suspicious outbound link, sensitive form, or permission trap. The container page itself stays Low because the user has not yet taken a risky action.
 
 Implementation invariant: passive surfaces must not receive inline DOM flags at all. The content script returns early with `interactionMode: "preclick_only"` for Gmail inbox/list views, Google Search, Reddit/social feeds, dashboards, and news articles. Link hover/click scoring still runs, but page text and preview rows do not create Medium or High page risk.
 
@@ -122,3 +133,7 @@ Allowed LLM evidence:
 - Form labels.
 - Deterministic signal list.
 - Combination summary.
+
+## Future Architecture
+
+Remote browser isolation could eventually inspect a suspicious destination in a separate, disposable environment. It is intentionally not part of this release. ClariFi pre-click checks must never navigate the user's active tab or directly fetch the candidate destination merely to scan it.
