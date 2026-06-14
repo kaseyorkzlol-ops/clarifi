@@ -30,6 +30,7 @@
   const approvedForms = new WeakSet();
   const approvedLinks = new WeakSet();
   const pendingLinks = new WeakSet();
+  const frameRiskBuffer = new Map();
   let activePageIntervention = null;
   let pageInterventionBypassed = false;
   let promptedInterventionKey = "";
@@ -297,6 +298,7 @@
     activePageIntervention = null;
     pageInterventionBypassed = false;
     promptedInterventionKey = "";
+    frameRiskBuffer.clear();
   }
 
   function visibleText(node) {
@@ -344,7 +346,7 @@
   }
 
   function closestMeaningfulContainer(node) {
-    return node?.closest?.("form,[role='dialog'],dialog,.modal,.checkout,.login,.card,article,section,li,div[data-testid],div[role='article'],div[jscontroller]") || node || document.body;
+    return node?.closest?.("form,[role='dialog'],dialog,.modal,.checkout,.login,.card,article,section,tr,li,div[data-testid],div[role='article'],div[jscontroller]") || node || document.body;
   }
 
   function localContextFor(node) {
@@ -360,7 +362,7 @@
     return visibleText(container).slice(0, 1200);
   }
 
-  function currentPageType(pageText = "") {
+  function currentPageType(pageText = "", additionalDomHint = "") {
     const domHints = [
       document.querySelector("[role='grid']") ? "role=grid" : "",
       document.querySelector("[role='main']") ? "role=main" : "",
@@ -371,6 +373,7 @@
       document.querySelector("input[type='password']") ? "password" : "",
       document.querySelector("[aria-label*='message body' i]") ? "aria-label=message body" : "",
       document.querySelector("[data-message-id]") ? "data-message-id" : "",
+      additionalDomHint,
     ].filter(Boolean).join(" ");
     return ClariFiScoring.detectPageType({
       url: location.href,
@@ -394,7 +397,9 @@
       host.endsWith(".reddit.com") ||
       host === "x.com" ||
       host === "twitter.com" ||
-      host === "discord.com"
+      host === "discord.com" ||
+      host === "slack.com" ||
+      host.endsWith(".slack.com")
     );
   }
 
@@ -468,7 +473,10 @@
   }
 
   function hasScarewareActionPattern(text) {
-    return /(?:virus|viruses|malware|infected|virus threat|compromised websites?|security warning|safety warning).{0,220}(?:run (?:a )?(?:quick|security|virus) scan|scan now|download|install|remove|clean|call)|(?:run (?:a )?(?:quick|security|virus) scan|scan now|download|install|remove|clean|call).{0,220}(?:virus|viruses|malware|infected|virus threat|compromised websites?|security warning|safety warning)/i.test(text);
+    const normalized = String(text || "").replace(/\s+/g, " ");
+    const securityClaim = /virus|viruses|malware|infected|virus threat|compromised websites?|security warning|safety warning|security vulnerability|known vulnerabilities?|out of date|outdated|browser locked/i.test(normalized);
+    const forcedAction = /run (?:a )?(?:quick|security|virus|malware) scan|scan now|download|install|update now|remove|clean|call (?:now|support)|enable notifications?|click allow/i.test(normalized);
+    return securityClaim && forcedAction;
   }
 
   function collectPopupCandidates({ sparsePage = false } = {}) {
@@ -486,7 +494,7 @@
     return [...candidates].filter((el) => {
       const text = visibleText(el);
       const sparseScareware = sparsePage && el === document.body && hasScarewareActionPattern(text);
-      return text.length >= 12 && (isOverlayLikeElement(el) || sparseScareware) && /allow|robot|notification|vpn|download|virus|viruses|malware|infected|support|remote access|call now|gift card|wire transfer|crypto|browser locked|security warning|safety warning|quick scan/i.test(text);
+      return text.length >= 12 && (isOverlayLikeElement(el) || sparseScareware) && /allow|robot|notification|vpn|download|install|update now|out of date|outdated|known vulnerabilities?|virus|viruses|malware|infected|support|remote access|call now|gift card|wire transfer|crypto|browser locked|security warning|safety warning|quick scan/i.test(text);
     }).slice(0, 8);
   }
 
@@ -527,24 +535,39 @@
     return controls.some((control) => /^(x|close|cancel|dismiss|no thanks|not now|skip)$/i.test(visibleText(control)) || /close|dismiss/i.test(control.getAttribute("aria-label") || ""));
   }
 
+  function flagOpaqueActionLinks(flags, passiveSurface) {
+    if (passiveSurface) return;
+    [...document.querySelectorAll("a[href]")]
+      .filter((anchor) => anchor.href?.startsWith("http") && /\b(?:watch|play|stream)\b/i.test(visibleText(anchor)))
+      .slice(0, 60)
+      .forEach((anchor) => {
+        const result = localLinkResult(anchor);
+        const signal = result.signals?.find((item) => item.type === "opaque-destination");
+        if (signal) flagNode(flags, anchor, signal);
+      });
+  }
+
   function scanPage() {
     const scanId = (Date.now() * 1000) + (++scanGeneration % 1000);
     computedStyleCache = new WeakMap();
     elementRectCache = new WeakMap();
     ensureStyles();
     clearFlags();
-    const pageType = currentPageType();
-    const passiveSurface = isPassiveSurface(pageType);
     const bodyTextLength = evidenceText(document.body, 10000).length;
     const sparsePage = Boolean(document.body && document.body.children.length <= 24 && bodyTextLength <= 700);
+    const pageType = currentPageType("", sparsePage ? "sparse-page" : "");
+    const passiveSurface = isPassiveSurface(pageType);
     const permissionCandidates = collectPermissionTrapCandidates({ pageType, sparsePage });
     const flags = [];
     const popupSignals = [];
     const popupTexts = [];
+    flagOpaqueActionLinks(flags, passiveSurface);
     collectPopupCandidates({ sparsePage }).forEach((el) => {
       const text = visibleText(el).slice(0, 1400);
       popupTexts.push(text);
-      const score = ClariFiScoring.scorePredatoryPopup({
+      const score = ClariFiScoring.scoreInteractionRisk({
+        type: "popup_action",
+        url: location.href,
         localText: text,
         overlayLike: true,
         weakDismissal: !hasClearDismissal(el),
@@ -558,7 +581,9 @@
     permissionCandidates.forEach((el) => {
       const text = visibleText(el).slice(0, 1600);
       popupTexts.push(text);
-      const score = ClariFiScoring.scorePermissionTrap({
+      const score = ClariFiScoring.scoreInteractionRisk({
+        type: "notification_permission",
+        url: location.href,
         localText: text,
         pageType,
         overlayLike: isOverlayLikeElement(el),
@@ -573,11 +598,20 @@
 
     if (passiveSurface && !popupSignals.length) {
       clearPassiveArtifacts();
+      const passiveScore = ClariFiScoring.scoreInteractionRisk({
+        type: "page_scan",
+        url: location.href,
+        pageType,
+        localText: "",
+        domSignals: [],
+        externalSignals: [],
+        title: document.title,
+      });
       const result = {
         url: location.href,
         title: document.title,
-        score: 0,
-        level: "Low",
+        score: passiveScore.score,
+        level: passiveScore.level,
         pageType,
         scanStatus: "complete",
         safeReason: "Passive page: ClariFi checks outbound links on hover/click.",
@@ -590,6 +624,7 @@
         combination: "no major combination",
         scamType: "context only / no scam detected",
         interactionMode: "preclick_only",
+        interactionRisk: passiveScore.interactionRisk,
         timestamp: Date.now(),
         scanId,
       };
@@ -605,9 +640,10 @@
     }
     const pageText = popupTexts.join(" ").slice(0, 2500);
 
-    const scored = ClariFiScoring.scorePage({
+    const scored = ClariFiScoring.scoreInteractionRisk({
+      type: "page_scan",
       url: location.href,
-      pageText,
+      localText: pageText,
       domSignals: popupSignals,
       externalSignals: [],
       pageType,
@@ -629,6 +665,7 @@
       timestamp: Date.now(),
       scanId,
       interactionMode: passiveSurface ? "preclick_only" : "interaction_scoped",
+      interactionRisk: scored.interactionRisk,
     };
     const interventionResult = {
       ...result,
@@ -709,6 +746,7 @@
           visibleHost: visibleHostFromText(text),
           sourceUrl: location.href,
           pageType: currentPageType(),
+          interactionType: lookupMode === "click" ? "link_click" : "link_hover",
           lookupMode,
         },
       }, (response) => {
@@ -723,12 +761,15 @@
 
   function localLinkResult(anchor) {
     const text = visibleText(anchor).slice(0, 200);
-    return ClariFiScoring.scoreDestination({
-      url: anchor.href,
+    const downloadLike = anchor.hasAttribute("download") || /\.(?:exe|msi|dmg|pkg|apk|crx|zip)(?:$|[?#])/i.test(anchor.href);
+    return ClariFiScoring.scoreInteractionRisk({
+      type: downloadLike ? "download" : "link_hover",
+      url: location.href,
+      destinationUrl: anchor.href,
       visibleText: text,
       visibleHost: visibleHostFromText(text),
       sourceUrl: location.href,
-      localContext: localContextFor(anchor),
+      localText: localContextFor(anchor),
       pageType: currentPageType(),
       externalSignals: [],
     });
@@ -1030,9 +1071,12 @@
       if (!sensitive) return;
       const pageType = currentPageType();
       const formText = localContextFor(input);
-      const result = ClariFiScoring.scoreSensitiveAction({
+      const result = ClariFiScoring.scoreInteractionRisk({
+        type: "sensitive_input",
+        url: location.href,
         currentUrl: location.href,
-        formText,
+        formActionUrl: input.form?.action || "",
+        localText: formText,
         fieldTypes: [label, input.type],
         pageType,
       });
@@ -1051,9 +1095,12 @@
       const fields = [...form.querySelectorAll("input,textarea,select")];
       const fieldTypes = fields.map((field) => `${field.type || ""} ${fieldLabel(field)}`);
       if (!fieldTypes.some((field) => SENSITIVE_FORM_FIELDS.some((rx) => rx.test(field)))) return;
-      const result = ClariFiScoring.scoreSensitiveAction({
+      const result = ClariFiScoring.scoreInteractionRisk({
+        type: "form_submit",
+        url: location.href,
         currentUrl: location.href,
-        formText: visibleText(form).slice(0, 1600),
+        formActionUrl: form.action || "",
+        localText: visibleText(form).slice(0, 1600),
         fieldTypes,
         pageType: currentPageType(),
       });
@@ -1071,6 +1118,10 @@
     chrome.runtime.onMessage.addListener((msg) => {
       if (msg.type === "RUN_SCAN") scanPage();
       if (msg.type === "SHOW_FRAME_RISK" && IS_TOP_FRAME && ClariFiScoring.shouldIntervenePage(msg.data)) {
+        const frameUrl = msg.data.frameUrl || msg.data.url || "";
+        const lastSeenAt = frameRiskBuffer.get(frameUrl) || 0;
+        if (Date.now() - lastSeenAt < 500) return;
+        frameRiskBuffer.set(frameUrl, Date.now());
         const frameResult = {
           ...msg.data,
           url: msg.data.frameUrl || msg.data.url || location.href,
@@ -1109,23 +1160,30 @@
 
     scanPage();
     setTimeout(scanPage, 2000);
+    setTimeout(scanPage, 7000);
     const observer = new MutationObserver((records) => {
       const popupSelector = "[role='dialog'],dialog,.modal,.popup,.overlay,.interstitial,[aria-modal='true'],[class*='modal'],[class*='popup'],[class*='overlay']";
       const relevantChange = records.some((record) => [...record.addedNodes].some((node) => {
         if (node.nodeType === Node.ELEMENT_NODE && (isClariFiUiElement(node) || isDemoOrExampleElement(node))) return false;
         if (node.nodeType === Node.TEXT_NODE) {
           if (isClariFiUiElement(node.parentElement) || isDemoOrExampleElement(node.parentElement)) return false;
-          return ClariFiScoring.hasNotificationPermissionTrap(node.textContent || "");
+          return ClariFiScoring.hasNotificationPermissionTrap(node.textContent || "") ||
+            hasScarewareActionPattern(node.parentElement?.textContent || node.textContent || "");
         }
         if (node.nodeType !== Node.ELEMENT_NODE) return false;
         if (node.matches?.(popupSelector) || node.querySelector?.(popupSelector)) return true;
-        return ClariFiScoring.hasNotificationPermissionTrap(visibleText(node).slice(0, 1800));
+        const changedText = visibleText(node).slice(0, 2200);
+        return ClariFiScoring.hasNotificationPermissionTrap(changedText) || hasScarewareActionPattern(changedText);
       }));
       if (!relevantChange) return;
       clearTimeout(scanTimer);
       scanTimer = setTimeout(scanPage, 600);
     });
-    observer.observe(document.documentElement, { childList: true, subtree: true });
+    observer.observe(document.documentElement, {
+      childList: true,
+      characterData: true,
+      subtree: true,
+    });
     setInterval(() => {
       if (location.href !== lastUrl) {
         lastUrl = location.href;

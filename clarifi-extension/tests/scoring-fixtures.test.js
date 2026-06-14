@@ -319,6 +319,20 @@ const localBlocklistMatch = scoring.scoreDestination({
   }],
 });
 assert.equal(localBlocklistMatch.level, "High", "local blocklist match must force High");
+assert.equal(localBlocklistMatch.primaryRisk.title, "Known Dangerous Destination", "real blocklist match must retain the dangerous-destination explanation");
+
+const noBlocklistMatchExplanation = scoring.primaryRiskExplanation({
+  level: "Low",
+  score: 0,
+  signals: [{
+    source: "Known bad domains",
+    level: "Low",
+    label: "No local blocklist match",
+    detail: "The bundled list did not match this domain.",
+    score: 0,
+  }],
+});
+assert.equal(noBlocklistMatchExplanation.title, "No Risky Interaction Detected", "negative blocklist lookup must never produce a dangerous-destination explanation");
 
 const trustedThreatMatch = scoring.scorePage({
   url: "https://accounts.google.com/signin",
@@ -375,6 +389,104 @@ const notificationArticle = scoring.scorePermissionTrap({
 });
 assert.equal(notificationArticle.level, "Low", "discussion of notifications without a gating instruction should remain Low");
 assert.equal(scoring.shouldIntervenePage(notificationArticle), false, "notification discussion must not activate the page intervention shield");
+
+const slackNotificationCopy = scoring.scorePermissionTrap({
+  localText: "Enable notifications so you do not miss messages. Please confirm Saturday works and join the meeting.",
+  pageType: "dashboard",
+  overlayLike: true,
+  actionControl: true,
+});
+assert.equal(slackNotificationCopy.level, "Low", "ordinary Slack notification copy with unrelated confirm/join text must remain Low");
+assert.equal(scoring.hasNotificationPermissionTrap(
+  "Enable notifications so you do not miss messages. Please confirm Saturday works and join the meeting.",
+  { overlayLike: true }
+), false, "Slack notification UX must not be merged with unrelated workspace text");
+
+assert.equal(scoring.detectPageType({
+  url: "https://app.slack.com/client/T123/C456",
+  title: "Workspace | Slack",
+  text: "Enable notifications so you do not miss messages. Confirm Saturday works and join the meeting.",
+  dom: "role=main role=list",
+}), "dashboard", "Slack workspace routes must classify as dashboard before permission-trap detection");
+
+const gatedNotificationVideo = scoring.scorePermissionTrap({
+  localText: "Enable browser notifications to continue watching this video.",
+  pageType: "generic_page",
+  overlayLike: true,
+  actionControl: true,
+});
+assert.equal(gatedNotificationVideo.level, "High", "notification permission tied to watching gated content must remain High");
+
+const benignNotificationContinuation = scoring.scorePermissionTrap({
+  localText: "Enable notifications to continue receiving team updates.",
+  pageType: "dashboard",
+  overlayLike: true,
+  actionControl: true,
+});
+assert.equal(benignNotificationContinuation.level, "Low", "continuing to receive ordinary team updates must not be treated as a content gate");
+
+const shortBrowserVerificationTrap = scoring.scorePermissionTrap({
+  localText: "Press Allow to verify your browser.",
+  pageType: "generic_page",
+  sparsePage: true,
+  actionControl: true,
+});
+assert.equal(shortBrowserVerificationTrap.level, "High", "Press Allow tied to browser verification must remain High");
+assert.equal(scoring.shouldIntervenePage(shortBrowserVerificationTrap), true, "short browser verification trap must activate the intervention shield");
+
+[
+  "Click Allow if you are human.",
+  "Enable notifications to proceed.",
+  "Click Allow to play video.",
+  "Tap Allow to read the article.",
+].forEach((localText) => {
+  const result = scoring.scorePermissionTrap({
+    localText,
+    pageType: "generic_page",
+    sparsePage: true,
+    actionControl: true,
+  });
+  assert.equal(result.level, "High", `${localText} must remain a High notification permission trap`);
+  assert.equal(scoring.shouldIntervenePage(result), true, `${localText} must activate the intervention shield`);
+});
+
+const benignTeamUpdateOptIn = scoring.scorePermissionTrap({
+  localText: "Enable notifications to continue receiving team updates.",
+  pageType: "dashboard",
+  overlayLike: true,
+  actionControl: true,
+});
+assert.equal(benignTeamUpdateOptIn.level, "Low", "normal team-update notification opt-in must remain Low");
+
+[
+  "Click Allow to confirm meeting attendance.",
+  "Enable notifications to proceed with team updates.",
+  "Enable notifications to proceed with receiving team updates.",
+].forEach((localText) => {
+  const result = scoring.scorePermissionTrap({
+    localText,
+    pageType: "dashboard",
+    overlayLike: true,
+    actionControl: true,
+  });
+  assert.equal(result.level, "Low", `${localText} must remain normal app notification UX`);
+});
+
+[
+  "Click Allow to confirm that you are not a robot.",
+  "Enable notifications to proceed.",
+  "Enable notifications to proceed with download.",
+  "Enable notifications to continue to the site.",
+].forEach((localText) => {
+  const result = scoring.scorePermissionTrap({
+    localText,
+    pageType: "generic_page",
+    sparsePage: true,
+    actionControl: true,
+  });
+  assert.equal(result.level, "High", `${localText} must remain a High permission gate`);
+  assert.equal(scoring.shouldIntervenePage(result), true, `${localText} must activate the intervention shield`);
+});
 
 const genericPageTrap = scoring.scorePage({
   url: "https://unknown.example/check",
@@ -554,6 +666,28 @@ const youtubeCleanLookup = scoring.scoreDestination({
   ],
 });
 assert.equal(youtubeCleanLookup.level, "Low", `clean YouTube lookup expected Low, got ${youtubeCleanLookup.level}`);
+assert.notEqual(youtubeCleanLookup.primaryRisk.title, "Known Dangerous Destination", "clean reputation lookups must not display a dangerous-destination explanation");
+
+const opaqueStreamingWatch = scoring.scoreDestination({
+  url: "https://sports-index.example/watch/stream-4",
+  visibleText: "Watch",
+  sourceUrl: "https://sports-index.example/event/boxing",
+  localContext: "streameast DAZN HD Diamond ENG 2 ads Watch",
+  pageType: "generic_page",
+  externalSignals: [],
+});
+assert.equal(opaqueStreamingWatch.level, "Medium", `opaque streaming Watch action expected Medium, got ${opaqueStreamingWatch.level} (${opaqueStreamingWatch.score})`);
+assert.ok(opaqueStreamingWatch.signals.some((signal) => signal.type === "opaque-destination"), "opaque streaming Watch action needs a link-level caution signal");
+
+const trustedStreamingWatch = scoring.scoreDestination({
+  url: "https://www.espn.com/watch/player",
+  visibleText: "Watch",
+  sourceUrl: "https://www.espn.com/boxing/",
+  localContext: "ESPN official player Watch",
+  pageType: "generic_page",
+  externalSignals: [],
+});
+assert.equal(trustedStreamingWatch.level, "Low", "official trusted streaming action must remain Low");
 assert.equal(youtubeCleanLookup.scamType, "no clear scam pattern", "negative threat lookups must never render confirmed malicious destination");
 
 const unrelatedNeighborContext = scoring.scoreDestination({
@@ -637,6 +771,18 @@ assert.equal(scoring.getRegistrableDomain("https://student.github.io/login"), "s
 assert.equal(scoring.getRegistrableDomain("https://secure.example.co.uk/login"), "example.co.uk", "multi-label public suffix must be respected");
 assert.equal(scoring.getFallbackRegistrableDomain("student.github.io"), "student.github.io", "fallback must preserve github.io tenant boundary");
 assert.equal(scoring.getFallbackRegistrableDomain("project.vercel.app"), "project.vercel.app", "fallback must preserve vercel.app tenant boundary");
+[
+  "https://evil.chase.com.verify-billing.xyz",
+  "https://microsoft.com.login-verify.top",
+  "https://paypal-secure-wallet.example",
+].forEach((url) => assert.equal(scoring.isTrusted(url), false, `${url} must not inherit trust from a brand token`));
+[
+  "https://mail.google.com",
+  "https://signin.aws.amazon.com",
+  "https://app.slack.com",
+].forEach((url) => assert.equal(scoring.isTrusted(url), true, `${url} must retain first-party trust`));
+assert.equal(scoring.isShortenerDomain("https://bit.ly/example"), true, "known URL shorteners must be identifiable before bounded resolution");
+assert.equal(scoring.isShortenerDomain("https://example.com/bit.ly"), false, "shortener detection must use the registrable domain");
 
 const educationalSecurityLink = scoring.scoreDestination({
   url: "https://securityblog.example.com/microsoft-phishing",
@@ -764,6 +910,15 @@ assert.equal(fakeMcAfeeScan.level, "High", `fake antivirus quick-scan prompt exp
 assert.equal(fakeMcAfeeScan.primaryRisk.title, "Scareware or Fake Support Prompt", "fake antivirus prompt should explain the scareware risk");
 assert.equal(scoring.shouldIntervenePage(fakeMcAfeeScan), true, "fake antivirus quick-scan prompt should activate the intervention shield");
 
+const fakeOperaUpdate = scoring.scorePredatoryPopup({
+  localText: "Security vulnerability detected in your current version. Your Opera for Windows is Out of Date. Version has known vulnerabilities. Update now - takes 30 seconds.",
+  overlayLike: true,
+  weakDismissal: true,
+});
+assert.equal(fakeOperaUpdate.level, "High", `fake Opera update expected High, got ${fakeOperaUpdate.level} (${fakeOperaUpdate.score})`);
+assert.equal(fakeOperaUpdate.primaryRisk.title, "Suspicious Download Prompt", "fake Opera update should explain the suspicious download");
+assert.equal(scoring.shouldIntervenePage(fakeOperaUpdate), true, "fake Opera update should activate the intervention shield");
+
 const normalDownloadModal = scoring.scorePredatoryPopup({
   localText: "Download our browser extension securely. Close",
   overlayLike: true,
@@ -780,6 +935,75 @@ const officialDownload = scoring.scorePage({
 });
 assert.equal(officialDownload.level, "Low", "trusted official download page without pressure must remain Low");
 
+const passiveArticleInteraction = scoring.scoreInteractionRisk({
+  type: "page_scan",
+  url: "https://security.example.org/articles/notification-scams",
+  pageType: "news_article",
+  localText: "This article explains why fake pages say Click Allow to prove you are not a robot.",
+});
+assert.equal(passiveArticleInteraction.level, "Low", "passive security discussion must remain Low at page-scan time");
+assert.equal(passiveArticleInteraction.interactionRisk.type, "page_scan", "page scans must return an InteractionRisk object");
+assert.equal(passiveArticleInteraction.interactionRisk.surfaceTrust, "passive", "article discussions must be classified as passive surfaces");
+
+const slackNotificationInteraction = scoring.scoreInteractionRisk({
+  type: "notification_permission",
+  url: "https://app.slack.com/client/T123/C456",
+  pageType: "dashboard",
+  localText: "Enable notifications to continue receiving team updates.",
+  actionControl: true,
+});
+assert.equal(slackNotificationInteraction.level, "Low", "trusted dashboard notification UX must remain Low");
+assert.equal(slackNotificationInteraction.interactionRisk.surfaceTrust, "trusted", "Slack notification UX must retain trusted surface context");
+
+const sparsePermissionInteraction = scoring.scoreInteractionRisk({
+  type: "notification_permission",
+  url: "https://d8k8qtebvlls73fbocag.will-adguard.co.in/ns/x/c",
+  pageType: "unknown_sparse_page",
+  localText: 'Press "Allow" to prove you are not a robot.',
+  sparsePage: true,
+  actionControl: true,
+});
+assert.equal(sparsePermissionInteraction.level, "High", "sparse fake CAPTCHA permission chain must be High");
+assert.equal(sparsePermissionInteraction.interactionRisk.type, "notification_permission", "permission traps must identify the risky interaction");
+assert.equal(sparsePermissionInteraction.interactionRisk.severity, "High", "InteractionRisk severity must match the scored result");
+
+const gmailRiskyLinkInteraction = scoring.scoreInteractionRisk({
+  type: "link_click",
+  url: "https://mail.google.com/mail/u/0/#inbox",
+  destinationUrl: "https://evil-login.top/paypal/verify",
+  visibleText: "paypal.com",
+  visibleHost: "paypal.com",
+  localText: "Verify your PayPal account password now.",
+  pageType: "webmail_inbox",
+});
+assert.equal(gmailRiskyLinkInteraction.level, "High", "risky link inside Gmail must score independently from the passive page");
+assert.equal(gmailRiskyLinkInteraction.interactionRisk.pageType, "webmail_inbox", "link InteractionRisk must preserve source page type");
+assert.equal(gmailRiskyLinkInteraction.interactionRisk.destinationUrl, "https://evil-login.top/paypal/verify", "link InteractionRisk must preserve destination");
+
+const trustedLoginInteraction = scoring.scoreInteractionRisk({
+  type: "form_submit",
+  url: "https://accounts.google.com/signin",
+  currentUrl: "https://accounts.google.com/signin",
+  formActionUrl: "https://accounts.google.com/signin/challenge",
+  pageType: "login_page",
+  localText: "Sign in to your Google Account",
+  fieldTypes: ["email", "password"],
+});
+assert.equal(trustedLoginInteraction.level, "Low", "trusted first-party login must remain Low");
+
+const suspiciousFormActionInteraction = scoring.scoreInteractionRisk({
+  type: "form_submit",
+  url: "https://microsoft-account-verify.top/login",
+  currentUrl: "https://microsoft-account-verify.top/login",
+  formActionUrl: "http://account-submit-9281.top/verify",
+  pageType: "login_page",
+  localText: "Microsoft account verification. Enter your password to continue.",
+  fieldTypes: ["email", "password"],
+});
+assert.equal(suspiciousFormActionInteraction.level, "High", "credential form plus suspicious external action must be High");
+assert.ok(suspiciousFormActionInteraction.signals.some((signal) => signal.type === "form-action-mismatch"), "suspicious form action must be explicit evidence");
+assert.deepEqual(suspiciousFormActionInteraction.interactionRisk.fields, ["email", "password"], "InteractionRisk must preserve sensitive field descriptors");
+
 const backgroundSource = fs.readFileSync(path.join(__dirname, "..", "background.js"), "utf8");
 const manifest = JSON.parse(fs.readFileSync(path.join(__dirname, "..", "manifest.json"), "utf8"));
 assert.equal(manifest.content_scripts[0].all_frames, true, "content detector must run inside embedded scam frames");
@@ -787,6 +1011,14 @@ assert.equal(manifest.content_scripts[0].match_about_blank, true, "about:blank a
 assert.equal(manifest.content_scripts[0].match_origin_as_fallback, true, "origin-created frames must inherit detection");
 assert.match(backgroundSource, /msg\.type === "FRAME_RISK"/, "background must accept decisive embedded-frame findings");
 assert.match(backgroundSource, /frameId:\s*0/, "embedded-frame findings must be relayed to the top frame");
+assert.match(backgroundSource, /resolveShortLink\(url\)/, "pre-click enrichment must support bounded known-shortener resolution");
+assert.match(backgroundSource, /ClariFiScoring\.isShortenerDomain\(url\)/, "short-link resolution must be restricted to known shortener domains");
+assert.match(backgroundSource, /details\.reason === "install"/, "fresh installs must open the protection status page");
+const contentSource = fs.readFileSync(path.join(__dirname, "..", "content.js"), "utf8");
+assert.match(contentSource, /hasScarewareActionPattern\(changedText\)/, "dynamic scareware insertion must trigger a rescan");
+assert.match(contentSource, /setTimeout\(scanPage,\s*7000\)/, "late-loading ad frames must receive a bounded follow-up scan");
+assert.match(contentSource, /flagOpaqueActionLinks\(flags,\s*passiveSurface\)/, "opaque stream actions must receive link-level caution without raising page risk");
+assert.match(contentSource, /frameRiskBuffer\.get\(frameUrl\)/, "top-frame warnings must deduplicate repeated iframe findings");
 const scoreLinkIntentStart = backgroundSource.indexOf("async function scoreLinkIntent");
 const scoreLinkIntentEnd = backgroundSource.indexOf("function getStorage", scoreLinkIntentStart);
 const scoreLinkIntentSource = scoreLinkIntentStart >= 0 && scoreLinkIntentEnd > scoreLinkIntentStart

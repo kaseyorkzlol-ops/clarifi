@@ -7,12 +7,15 @@ const tabResults = new Map();
 const linkIntentResults = new Map();
 const tabScanGenerations = new Map();
 const tabFrameRiskUntil = new Map();
+const frameRiskRelayCache = new Map();
+const shortLinkResolutionCache = new Map();
 let knownBadDomainsCache = null;
 let personalBlocklistCache = null;
 const domainReputationCache = new Map();
 const LINK_CACHE_TTL_MS = 10 * 60 * 1000;
 const PERSONAL_BLOCKLIST_TTL_MS = 5 * 60 * 1000;
 const DOMAIN_REPUTATION_TTL_MS = 24 * 60 * 60 * 1000;
+const FRAME_RISK_DEDUP_MS = 500;
 
 const CONFIG_KEYS = {
   safeBrowsingKey: "clarifiSafeBrowsingKey",
@@ -171,38 +174,93 @@ function cacheLinkIntent(url, context, result, externalChecked) {
   });
 }
 
+function cacheShortLinkResolution(originalUrl, resolvedUrl, ttl = LINK_CACHE_TTL_MS) {
+  if (shortLinkResolutionCache.size >= 500) {
+    const oldestKey = shortLinkResolutionCache.keys().next().value;
+    if (oldestKey !== undefined) shortLinkResolutionCache.delete(oldestKey);
+  }
+  shortLinkResolutionCache.set(originalUrl, {
+    url: resolvedUrl,
+    expiresAt: Date.now() + ttl,
+  });
+}
+
+async function resolveShortLink(url) {
+  if (!ClariFiScoring.isShortenerDomain(url)) return url;
+  const cached = shortLinkResolutionCache.get(url);
+  if (cached && cached.expiresAt > Date.now()) return cached.url;
+
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 2000);
+  try {
+    const response = await fetch(url, {
+      method: "HEAD",
+      redirect: "follow",
+      cache: "no-store",
+      credentials: "omit",
+      referrerPolicy: "no-referrer",
+      signal: controller.signal,
+    });
+    const resolved = response.url && /^https?:/i.test(response.url) ? response.url : url;
+    cacheShortLinkResolution(url, resolved);
+    return resolved;
+  } catch (_) {
+    cacheShortLinkResolution(url, url, Math.min(LINK_CACHE_TTL_MS, 60_000));
+    return url;
+  } finally {
+    clearTimeout(timeout);
+  }
+}
+
 async function scoreLinkIntent(url, context = {}) {
   const includeExternal = context.lookupMode === "preflight" || context.lookupMode === "click";
   const cached = getCachedLinkIntent(url, context, includeExternal);
   if (cached) return cached;
 
-  const knownBad = await checkKnownBadDomains(url);
-  const baseScored = ClariFiScoring.scoreLink({
-    url,
+  const resolvedUrl = includeExternal ? await resolveShortLink(url) : url;
+  const resolutionSignal = resolvedUrl !== url
+    ? ClariFiScoring.makeSignal(
+        "resolved-short-link",
+        "Low",
+        0,
+        "Short link resolved",
+        `The short link resolves to ${ClariFiScoring.getRegistrableDomain(resolvedUrl)}.`,
+        { source: "Pre-click resolver", category: "destination", independent: false }
+      )
+    : null;
+  const knownBad = await checkKnownBadDomains(resolvedUrl);
+  const baseScored = ClariFiScoring.scoreInteractionRisk({
+    type: context.interactionType === "link_click" ? "link_click" : "link_hover",
+    url: context.sourceUrl || "",
+    destinationUrl: resolvedUrl,
     visibleText: context.text || "",
     visibleHost: context.visibleHost || "",
     sourceUrl: context.sourceUrl || "",
-    localContext: context.localContext || "",
+    localText: context.localContext || "",
     pageType: context.pageType || "generic_page",
-    externalSignals: [knownBad],
+    externalSignals: [knownBad, resolutionSignal].filter(Boolean),
   });
   const shouldCheckExternal = includeExternal || baseScored.level !== "Low";
   const externalSignals = shouldCheckExternal
-    ? await Promise.all([checkSafeBrowsing(url), checkPersonalBlocklist(url), checkDomainReputation(url)])
+    ? await Promise.all([checkSafeBrowsing(resolvedUrl), checkPersonalBlocklist(resolvedUrl), checkDomainReputation(resolvedUrl)])
     : [];
   const scored = shouldCheckExternal
-    ? ClariFiScoring.scoreLink({
-        url,
+    ? ClariFiScoring.scoreInteractionRisk({
+        type: context.interactionType === "link_click" ? "link_click" : "link_hover",
+        url: context.sourceUrl || "",
+        destinationUrl: resolvedUrl,
         visibleText: context.text || "",
         visibleHost: context.visibleHost || "",
         sourceUrl: context.sourceUrl || "",
-        localContext: context.localContext || "",
+        localText: context.localContext || "",
         pageType: context.pageType || "generic_page",
-        externalSignals: [knownBad, ...externalSignals],
+        externalSignals: [knownBad, resolutionSignal, ...externalSignals].filter(Boolean),
       })
     : baseScored;
   const result = {
-    url,
+    url: resolvedUrl,
+    originalUrl: url,
+    resolvedUrl: resolvedUrl !== url ? resolvedUrl : "",
     score: scored.score,
     level: scored.level,
     trusted: scored.trusted,
@@ -210,6 +268,7 @@ async function scoreLinkIntent(url, context = {}) {
     signals: scored.signals,
     combination: scored.combination,
     primaryRisk: scored.primaryRisk,
+    interactionRisk: scored.interactionRisk,
     recommendation: scored.score >= 60
       ? scored.primaryRisk?.action || "Do not continue unless you can verify the destination independently."
       : scored.score >= 30
@@ -250,7 +309,13 @@ async function loadKnownBadDomains() {
     const extensionResourceUrl = chrome.runtime.getURL("data/known_bad_domains.json");
     const response = await fetch(extensionResourceUrl);
     if (!response.ok) throw new Error(`HTTP ${response.status} loading ${extensionResourceUrl}`);
-    knownBadDomainsCache = await response.json();
+    const data = await response.json();
+    const domains = Array.isArray(data.domains) ? data.domains : [];
+    knownBadDomainsCache = {
+      ...data,
+      domains,
+      domainSet: new Set(domains),
+    };
   } catch (error) {
     if (chrome.runtime.getManifest().update_url === undefined) {
       console.warn("[ClariFi] Failed to load bundled blocklist", error);
@@ -272,8 +337,11 @@ async function checkKnownBadDomains(url) {
         score: 0,
       };
     }
-    const { domains } = await loadKnownBadDomains();
-    const match = domains.find((domain) => host === domain || host.endsWith(`.${domain}`));
+    const { domainSet } = await loadKnownBadDomains();
+    const labels = host.split(".");
+    const match = labels
+      .map((_, index) => labels.slice(index).join("."))
+      .find((candidate) => domainSet?.has(candidate));
     if (!match) {
       return {
         source: "Known bad domains",
@@ -512,9 +580,10 @@ async function checkPersonalBlocklist(url) {
 }
 
 function mergeResult(domData, externalSignals = []) {
-  const scored = ClariFiScoring.scorePage({
+  const scored = ClariFiScoring.scoreInteractionRisk({
+    type: "page_scan",
     url: domData.url,
-    pageText: domData.pageText || "",
+    localText: domData.pageText || "",
     domSignals: domData.flags || [],
     externalSignals,
     pageType: domData.pageType,
@@ -528,6 +597,7 @@ function mergeResult(domData, externalSignals = []) {
     scamType: scored.scamType,
     combination: scored.combination,
     primaryRisk: scored.primaryRisk,
+    interactionRisk: scored.interactionRisk,
     urlSignals: scored.urlSignals,
     textSignals: scored.textSignals,
     externalSignals,
@@ -668,6 +738,14 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
       scanStatus: "complete",
       timestamp: Date.now(),
     };
+    const relayKey = `${tabId}:${frameResult.frameUrl}`;
+    const lastRelayedAt = frameRiskRelayCache.get(relayKey) || 0;
+    if (Date.now() - lastRelayedAt < FRAME_RISK_DEDUP_MS) return false;
+    frameRiskRelayCache.set(relayKey, Date.now());
+    if (frameRiskRelayCache.size > 1000) {
+      const oldestKey = frameRiskRelayCache.keys().next().value;
+      if (oldestKey !== undefined) frameRiskRelayCache.delete(oldestKey);
+    }
     tabFrameRiskUntil.set(tabId, Date.now() + 15000);
     storeScanResult(tabId, frameResult).catch((error) => console.warn("[ClariFi] Failed to store frame risk", error));
     chrome.tabs.sendMessage(tabId, { type: "SHOW_FRAME_RISK", data: frameResult }, { frameId: 0 }, () => {
@@ -683,6 +761,9 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     if (!tabId) return false;
     tabScanGenerations.set(tabId, Date.now() * 1000);
     tabFrameRiskUntil.delete(tabId);
+    [...frameRiskRelayCache.keys()]
+      .filter((key) => key.startsWith(`${tabId}:`))
+      .forEach((key) => frameRiskRelayCache.delete(key));
     removeStoredTabResult(tabId);
     chrome.action.setBadgeText({ text: "", tabId });
     return false;
@@ -834,6 +915,9 @@ chrome.tabs.onUpdated.addListener((tabId, changeInfo) => {
 
 chrome.tabs.onRemoved.addListener((tabId) => {
   tabScanGenerations.delete(tabId);
+  [...frameRiskRelayCache.keys()]
+    .filter((key) => key.startsWith(`${tabId}:`))
+    .forEach((key) => frameRiskRelayCache.delete(key));
   removeStoredTabResult(tabId);
 });
 
@@ -847,6 +931,9 @@ function restrictStorageAccess() {
 chrome.runtime.onInstalled.addListener((details) => {
   restrictStorageAccess();
   syncEvent({ eventType: "install", verdict: details.reason, score: 0, level: "Low" }).catch(() => {});
+  if (details.reason === "install") {
+    chrome.tabs.create({ url: chrome.runtime.getURL("onboarding.html") });
+  }
 });
 
 chrome.runtime.onStartup.addListener(() => {
