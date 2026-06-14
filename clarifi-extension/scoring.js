@@ -70,6 +70,54 @@
     /password|passcode|security code|otp|one[-\s]?time code|social security|\bssn\b|credit card|card number|\bcvv\b|routing|bank account|\bpin\b|seed phrase|recovery phrase|wallet/i,
   ];
 
+  const NOTIFICATION_PERMISSION_EVIDENCE = {
+    guards: {
+      negatedInstruction: /\b(?:do not|don't|never|avoid|should not|shouldn't)\b.{0,45}\b(?:click|press|tap|select|choose|allow|enable)\b/,
+      discussionContext: /\b(?:article|blog|discussion|discussing|conversation|explains?|describes?|documentation|help page|guide|research|report|example|demo|demonstration|mockup|preview|awareness|training|warning|scam|phishing|trap|malicious|attackers?)\b/,
+      benignNotificationContinuation: /\b(?:continue|proceed)\s+(?:with\s+)?(?:receiving\s+)?(?:team|workspace|channel|message|app)\s+(?:updates?|messages?|notifications?)\b/,
+    },
+    phrases: {
+      allowAction: /\b(?:click|press|tap|select|choose)\s+["']?allow["']?\b/g,
+      notificationPermission: /\b(?:allow|enable|turn on)\s+(?:browser\s+)?notifications?\b/g,
+      fakeVerification: /\b(?:not a robot|captcha|human check|human verification|if you(?: are|'re)? human|prove(?:\s+(?:that\s+)?you(?: are|'re)?)?\s+(?:human|not a robot)|confirm(?:\s+that)?\s+you(?: are|'re)?\s+(?:human|not a robot)|verify\s+(?:your|this)\s+(?:browser|device|session))\b/g,
+      gatedAction: /\b(?:continue|proceed|access|unlock|watch|view|download|show|open|stream|enter|visit|play|browse|read|use)(?:ing)?\b/g,
+      contentGate: /\bproceed(?=\s*(?:[.!?]|$))|\bproceed\s+with\s+(?:the\s+|this\s+|your\s+)?(?:download|content|video|file|stream|access|verification)\b|\bcontinue\s+to\s+(?:the\s+|this\s+)?(?:site|page|video|download|stream|content)\b|\b(?:to\s+)?continue\s+(?:to\s+)?(?:watch(?:ing)?|view(?:ing)?|download(?:ing)?|open(?:ing)?|stream(?:ing)?|access(?:ing)?|unlock(?:ing)?|enter(?:ing)?|visit(?:ing)?|play(?:ing)?|brows(?:e|ing)|read(?:ing)?|us(?:e|ing))\b|\b(?:to\s+)?(?:access|unlock|watch|view|download|show|open|stream|enter|visit|play|browse|read|use)\s+(?:the\s+|this\s+|your\s+)?(?:content|page|site|video|file|download|stream|article|service|browser)\b/g,
+    },
+    rules: [
+      {
+        id: "allow-fake-verification",
+        left: "allowAction",
+        right: "fakeVerification",
+        maxDistance: 90,
+        severity: "High",
+        weight: 38,
+        label: "Notification permission trap",
+        detail: "The page ties the browser Allow/notification permission to a fake CAPTCHA, human check, or content-access requirement.",
+      },
+      {
+        id: "allow-content-gate",
+        left: "allowAction",
+        right: "gatedAction",
+        maxDistance: 90,
+        severity: "High",
+        weight: 38,
+        label: "Notification permission trap",
+        detail: "The page ties the browser Allow/notification permission to a fake CAPTCHA, human check, or content-access requirement.",
+      },
+      {
+        id: "notifications-content-gate",
+        left: "notificationPermission",
+        right: "contentGate",
+        maxDistance: 90,
+        rejectWhen: "benignNotificationContinuation",
+        severity: "High",
+        weight: 38,
+        label: "Notification permission trap",
+        detail: "The page ties the browser Allow/notification permission to a fake CAPTCHA, human check, or content-access requirement.",
+      },
+    ],
+  };
+
   const CORE_RISK_TYPES = new Set([
     "sensitive-form",
     "sensitive-data",
@@ -190,37 +238,43 @@
     return null;
   }
 
-  function hasNotificationPermissionTrap(text, { overlayLike = false, sparsePage = false } = {}) {
-    const normalized = String(text || "").toLowerCase().replace(/\s+/g, " ");
-    const negatedInstruction = /\b(?:do not|don't|never|avoid|should not|shouldn't)\b.{0,45}\b(?:click|press|tap|select|choose|allow|enable)\b/.test(normalized);
-    const discussionContext = /\b(?:article|blog|discussion|discussing|conversation|explains?|describes?|documentation|help page|guide|research|report|example|demo|demonstration|mockup|preview|awareness|training|warning|scam|phishing|trap|malicious|attackers?)\b/.test(normalized);
-    if (negatedInstruction) return false;
-    if (discussionContext && !overlayLike && !sparsePage) return false;
-
-    const phrasePositions = (pattern) => [...normalized.matchAll(pattern)].map((match) => ({
+  function notificationPhrasePositions(text, pattern) {
+    pattern.lastIndex = 0;
+    const positions = [...text.matchAll(pattern)].map((match) => ({
       start: match.index || 0,
       end: (match.index || 0) + match[0].length,
     }));
-    const phrasesAreNear = (leftPattern, rightPattern, maxDistance = 90) => {
-      const left = phrasePositions(leftPattern);
-      const right = phrasePositions(rightPattern);
-      return left.some((a) => right.some((b) =>
-        Math.max(0, Math.max(a.start, b.start) - Math.min(a.end, b.end)) <= maxDistance
-      ));
-    };
+    pattern.lastIndex = 0;
+    return positions;
+  }
 
-    const clickAllow = /\b(?:click|press|tap|select|choose)\s+["']?allow["']?\b/g;
-    const enableNotifications = /\b(?:allow|enable|turn on)\s+(?:browser\s+)?notifications?\b/g;
-    const fakeVerification = /\b(?:not a robot|captcha|human check|human verification|if you(?: are|'re)? human|prove(?:\s+(?:that\s+)?you(?: are|'re)?)?\s+(?:human|not a robot)|confirm(?:\s+that)?\s+you(?: are|'re)?\s+(?:human|not a robot)|verify\s+(?:your|this)\s+(?:browser|device|session))\b/g;
-    const clickGatedAction = /\b(?:continue|proceed|access|unlock|watch|view|download|show|open|stream|enter|visit|play|browse|read|use)(?:ing)?\b/g;
-    const benignNotificationContinuation = /\b(?:continue|proceed)\s+(?:with\s+)?(?:receiving\s+)?(?:team|workspace|channel|message|app)\s+(?:updates?|messages?|notifications?)\b/.test(normalized);
-    const notificationContentGate = /\bproceed(?=\s*(?:[.!?]|$))|\bproceed\s+with\s+(?:the\s+|this\s+|your\s+)?(?:download|content|video|file|stream|access|verification)\b|\bcontinue\s+to\s+(?:the\s+|this\s+)?(?:site|page|video|download|stream|content)\b|\b(?:to\s+)?continue\s+(?:to\s+)?(?:watch(?:ing)?|view(?:ing)?|download(?:ing)?|open(?:ing)?|stream(?:ing)?|access(?:ing)?|unlock(?:ing)?|enter(?:ing)?|visit(?:ing)?|play(?:ing)?|brows(?:e|ing)|read(?:ing)?|us(?:e|ing))\b|\b(?:to\s+)?(?:access|unlock|watch|view|download|show|open|stream|enter|visit|play|browse|read|use)\s+(?:the\s+|this\s+|your\s+)?(?:content|page|site|video|file|download|stream|article|service|browser)\b/g;
+  function notificationPhrasesAreNear(text, leftPattern, rightPattern, maxDistance) {
+    const left = notificationPhrasePositions(text, leftPattern);
+    const right = notificationPhrasePositions(text, rightPattern);
+    return left.some((a) => right.some((b) =>
+      Math.max(0, Math.max(a.start, b.start) - Math.min(a.end, b.end)) <= maxDistance
+    ));
+  }
 
-    return (
-      phrasesAreNear(clickAllow, fakeVerification) ||
-      phrasesAreNear(clickAllow, clickGatedAction) ||
-      (!benignNotificationContinuation && phrasesAreNear(enableNotifications, notificationContentGate))
-    );
+  function matchNotificationPermissionEvidence(text, { overlayLike = false, sparsePage = false } = {}) {
+    const normalized = String(text || "").toLowerCase().replace(/\s+/g, " ");
+    const { guards, phrases, rules } = NOTIFICATION_PERMISSION_EVIDENCE;
+    if (guards.negatedInstruction.test(normalized)) return null;
+    if (guards.discussionContext.test(normalized) && !overlayLike && !sparsePage) return null;
+
+    return rules.find((rule) => {
+      if (rule.rejectWhen && guards[rule.rejectWhen].test(normalized)) return false;
+      return notificationPhrasesAreNear(
+        normalized,
+        phrases[rule.left],
+        phrases[rule.right],
+        rule.maxDistance
+      );
+    }) || null;
+  }
+
+  function hasNotificationPermissionTrap(text, context = {}) {
+    return Boolean(matchNotificationPermissionEvidence(text, context));
   }
 
   function shouldEvaluatePermissionTrap({
@@ -518,13 +572,14 @@
     checks.forEach(([rx, type, label, detail, weight]) => {
       if (rx.test(text)) signals.push(makeSignal(type, weight >= 28 ? "High" : "Medium", weight, label, detail, { source: "Page text", category: type }));
     });
-    if (hasNotificationPermissionTrap(text, context)) {
+    const notificationEvidence = matchNotificationPermissionEvidence(text, context);
+    if (notificationEvidence) {
       signals.push(makeSignal(
         "notification-trap",
-        "High",
-        38,
-        "Notification permission trap",
-        "The page ties the browser Allow/notification permission to a fake CAPTCHA, human check, or content-access requirement.",
+        notificationEvidence.severity,
+        notificationEvidence.weight,
+        notificationEvidence.label,
+        notificationEvidence.detail,
         { source: "Localized permission prompt", category: "notification-trap" }
       ));
     }
