@@ -145,6 +145,26 @@ function formatFlagType(type) {
   }[type] || type;
 }
 
+function strongestEvidenceLabel(result) {
+  if (!result || !["Medium", "High"].includes(result.level)) return null;
+  const levelRank = { High: 2, Medium: 1, Low: 0 };
+  const signals = globalThis.ClariFiScoring?.dedupeSignals([
+    ...(result.signals || []),
+    ...(result.evidence || []),
+    ...(result.flags || []),
+    ...(result.urlSignals || []),
+    ...(result.textSignals || []),
+    ...(result.externalSignals || []),
+  ]) || [];
+
+  return signals
+    .filter((signal) => signal.label && (signal.level === "High" || signal.level === "Medium" || signal.risk === "High" || signal.risk === "Medium"))
+    .sort((a, b) => {
+      const levelDifference = (levelRank[b.level || b.risk] || 0) - (levelRank[a.level || a.risk] || 0);
+      return levelDifference || Number(b.weight || b.score || 0) - Number(a.weight || a.score || 0);
+    })[0] || null;
+}
+
 function render(result) {
   currentResult = result;
   if (!result) {
@@ -154,6 +174,7 @@ function render(result) {
     $("score-desc").textContent = "Open a webpage to run a scan.";
     $("scam-type").textContent = "No intent signal";
     $("risk-badge").textContent = "No scan";
+    $("risk-evidence").hidden = true;
     showEmpty("flag-list", "Navigate to a page to scan it.");
     showEmpty("signal-list", "No signal data yet.");
     showEmpty("action-list", "Complete a scan to see recommendations.");
@@ -178,6 +199,11 @@ function render(result) {
   $("risk-mark").textContent = result.level === "High" ? "!" : result.level === "Medium" ? "?" : "OK";
   $("risk-mark").className = `risk-mark ${levelClass(result.level)}`;
   $("risk-title").textContent = explanation.title;
+  const evidence = strongestEvidenceLabel(result);
+  const evidenceLabel = $("risk-evidence");
+  evidenceLabel.textContent = evidence ? `Evidence: ${evidence.label}` : "";
+  evidenceLabel.className = `risk-evidence ${evidence ? levelClass(evidence.level || evidence.risk) : ""}`.trim();
+  evidenceLabel.hidden = !evidence;
 
   const badge = $("risk-badge");
   badge.textContent = riskLabel(result.score, result.trusted);

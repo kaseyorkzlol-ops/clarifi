@@ -140,6 +140,18 @@ body {
   line-height: 1.25;
 }
 
+.risk-evidence {
+  display: inline-block;
+  margin-bottom: 5px;
+  color: var(--text2);
+  font-size: 10px;
+  font-weight: 700;
+}
+
+.risk-evidence[hidden] { display: none; }
+.risk-evidence.medium { color: var(--med); }
+.risk-evidence.high { color: var(--high); }
+
 .scam-type {
   margin-top: 6px;
   color: var(--accent);
