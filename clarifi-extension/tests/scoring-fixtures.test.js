@@ -11,6 +11,10 @@ function stripHtml(html) {
     .trim();
 }
 
+function fixtureHtml(name) {
+  return fs.readFileSync(path.join(__dirname, "..", "fixtures", name), "utf8");
+}
+
 function fieldSignals(html, url) {
   const trusted = scoring.isTrusted(url);
   const inputMatches = [...html.matchAll(/<input\b[^>]*>/gi)].map((match) => match[0]);
@@ -225,6 +229,170 @@ fixtures.forEach((fixture) => {
   if (fixture.maxScore !== undefined) assert.ok(result.score <= fixture.maxScore, `${fixture.name}: expected <= ${fixture.maxScore}, got ${result.score}`);
   assert.equal(result.level, fixture.level, `${fixture.name}: expected ${fixture.level}, got ${result.level} (${result.score})`);
   if (fixture.pageType) assert.equal(result.pageType, fixture.pageType, `${fixture.name}: expected page type ${fixture.pageType}, got ${result.pageType}`);
+});
+
+const targetedRegressionFixtures = [
+  {
+    name: "fake CAPTCHA press Allow",
+    file: "allow-trap.html",
+    expected: "High",
+    evaluate: (html) => scoring.scorePermissionTrap({
+      localText: stripHtml(html),
+      pageType: "unknown_sparse_page",
+      sparsePage: true,
+      actionControl: true,
+    }),
+  },
+  {
+    name: "notification-gated video",
+    file: "notification-video-gate-high.html",
+    expected: "High",
+    evaluate: (html) => scoring.scorePermissionTrap({
+      localText: stripHtml(html),
+      pageType: "generic_page",
+      overlayLike: true,
+      actionControl: true,
+    }),
+  },
+  {
+    name: "notification-gated download",
+    file: "notification-download-gate-high.html",
+    expected: "High",
+    evaluate: (html) => scoring.scorePermissionTrap({
+      localText: stripHtml(html),
+      pageType: "generic_page",
+      overlayLike: true,
+      actionControl: true,
+    }),
+  },
+  {
+    name: "forced player update download",
+    file: "fake-player-update-high.html",
+    expected: "High",
+    evaluate: (html) => scoring.scorePredatoryPopup({
+      localText: stripHtml(html),
+      overlayLike: true,
+      weakDismissal: true,
+    }),
+  },
+  {
+    name: "forced browser update download",
+    file: "fake-browser-update-high.html",
+    expected: "High",
+    evaluate: (html) => scoring.scorePredatoryPopup({
+      localText: stripHtml(html),
+      overlayLike: true,
+      weakDismissal: true,
+    }),
+  },
+  {
+    name: "virus scareware with support phone",
+    file: "support-scareware-popup.html",
+    expected: "High",
+    evaluate: (html) => scoring.scorePredatoryPopup({
+      localText: stripHtml(html),
+      overlayLike: true,
+      weakDismissal: true,
+    }),
+  },
+  {
+    name: "remote-support scareware",
+    file: "remote-support-scareware-high.html",
+    expected: "High",
+    evaluate: (html) => scoring.scorePredatoryPopup({
+      localText: stripHtml(html),
+      overlayLike: true,
+      weakDismissal: true,
+    }),
+  },
+  {
+    name: "misleading multi-download gate",
+    file: "multi-download-buttons-high.html",
+    expected: "High",
+    evaluate: (html) => scoring.scorePredatoryPopup({
+      localText: stripHtml(html),
+      overlayLike: true,
+      weakDismissal: true,
+    }),
+  },
+  {
+    name: "ordinary CAPTCHA",
+    file: "ordinary-captcha-low.html",
+    expected: "Low",
+    evaluate: (html) => scoring.scorePermissionTrap({
+      localText: stripHtml(html),
+      pageType: "generic_page",
+      sparsePage: true,
+      actionControl: true,
+    }),
+  },
+  {
+    name: "security article quoting notification trap",
+    file: "security-article-allow-quote-low.html",
+    expected: "Low",
+    evaluate: (html) => scoring.scorePermissionTrap({
+      localText: stripHtml(html),
+      pageType: "news_article",
+    }),
+  },
+  {
+    name: "trusted official download page",
+    file: "official-download-low.html",
+    expected: "Low",
+    evaluate: (html) => scoring.scorePage({
+      url: "https://www.google.com/chrome/",
+      pageText: stripHtml(html),
+      pageType: "generic_page",
+      domSignals: [],
+      externalSignals: [],
+    }),
+  },
+  {
+    name: "dismissible normal download modal",
+    file: "benign-download-modal.html",
+    expected: "Low",
+    evaluate: (html) => scoring.scorePredatoryPopup({
+      localText: stripHtml(html),
+      overlayLike: true,
+      weakDismissal: false,
+    }),
+  },
+  {
+    name: "school event deadline",
+    file: "school-deadline.html",
+    expected: "Low",
+    evaluate: (html) => scoreFixture({
+      url: "https://clarku.edu/events",
+      html,
+    }),
+  },
+  {
+    name: "passive malware discussion",
+    file: "passive-malware-discussion-low.html",
+    expected: "Low",
+    evaluate: (html) => simulateContentAmbientScan({
+      url: "https://security.example.org/research/malware-campaign",
+      html,
+    }),
+  },
+  {
+    name: "neutral browser permission explanation",
+    file: "browser-permission-explanation-low.html",
+    expected: "Low",
+    evaluate: (html) => scoring.scorePermissionTrap({
+      localText: stripHtml(html),
+      pageType: "help_page",
+    }),
+  },
+];
+
+targetedRegressionFixtures.forEach((fixture) => {
+  const result = fixture.evaluate(fixtureHtml(fixture.file));
+  assert.equal(
+    result.level,
+    fixture.expected,
+    `${fixture.name}: expected ${fixture.expected}, got ${result.level} (${result.score})`
+  );
 });
 
 [
@@ -1028,4 +1196,4 @@ assert.ok(scoreLinkIntentSource, "scoreLinkIntent source should be available for
 assert.ok(!/\bfetch\s*\(\s*url\s*[,)]/.test(scoreLinkIntentSource), "pre-click scoring must never fetch the candidate destination URL");
 assert.ok(!/chrome\.tabs\.(?:update|create)|location\.(?:assign|replace)|window\.open/.test(scoreLinkIntentSource), "pre-click scoring must not navigate the active browser session");
 
-console.log(`Passed ${fixtures.length + 106} ClariFi scoring fixtures.`);
+console.log(`Passed ${fixtures.length + targetedRegressionFixtures.length + 106} ClariFi scoring fixtures.`);
