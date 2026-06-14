@@ -1,7 +1,9 @@
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
+const { getDomain } = require("tldts");
 const scoring = require("../scoring.js");
+const blocklist = require("../blocklist-policy.js");
 
 function stripHtml(html) {
   return html.replace(/<script[\s\S]*?<\/script>/gi, " ")
@@ -386,6 +388,94 @@ const targetedRegressionFixtures = [
   },
 ];
 
+const blocklistRegressionFixtures = [
+  {
+    name: "legacy Zoom root cannot poison Zoom meeting hosts",
+    data: { domains: ["zoom.us"] },
+    url: "https://us06web.zoom.us/j/81047233050",
+    expected: null,
+  },
+  {
+    name: "legacy trusted root is suppressed even on exact host",
+    data: { domains: ["office.com"] },
+    url: "https://office.com/",
+    expected: null,
+  },
+  {
+    name: "legacy shared service root is suppressed even on exact host",
+    data: { domains: ["adobe.com"] },
+    url: "https://adobe.com/",
+    expected: null,
+  },
+  {
+    name: "legacy entries no longer inherit to subdomains",
+    data: { domains: ["known-phish.example"] },
+    url: "https://login.known-phish.example/",
+    expected: null,
+  },
+  {
+    name: "lossy legacy entries are quarantined even on exact host",
+    data: { domains: ["known-phish.example"] },
+    url: "https://known-phish.example/",
+    expected: null,
+  },
+  {
+    name: "version two exact host matches only that host",
+    data: { formatVersion: 2, exactHosts: ["login.known-phish.example"], apexDomains: [] },
+    url: "https://login.known-phish.example/session",
+    expected: { match: "login.known-phish.example", scope: "exact-host" },
+  },
+  {
+    name: "version two exact host does not poison sibling hosts",
+    data: { formatVersion: 2, exactHosts: ["login.known-phish.example"], apexDomains: [] },
+    url: "https://www.known-phish.example/",
+    expected: null,
+  },
+  {
+    name: "explicit apex domain safely covers its subdomains",
+    data: { formatVersion: 2, exactHosts: [], apexDomains: ["attacker-owned.example"] },
+    url: "https://login.attacker-owned.example/",
+    expected: { match: "attacker-owned.example", scope: "apex-domain" },
+  },
+  {
+    name: "shared hosting tenant does not poison sibling tenant",
+    data: { formatVersion: 2, exactHosts: [], apexDomains: ["evil-tenant.netlify.app"] },
+    url: "https://safe-tenant.netlify.app/",
+    expected: null,
+  },
+  {
+    name: "shared hosting tenant can still match its own hostname",
+    data: { formatVersion: 2, exactHosts: [], apexDomains: ["evil-tenant.netlify.app"] },
+    url: "https://evil-tenant.netlify.app/login",
+    expected: { match: "evil-tenant.netlify.app", scope: "apex-domain" },
+  },
+];
+const bundledBlocklist = JSON.parse(fs.readFileSync(path.join(__dirname, "..", "data", "known_bad_domains.json"), "utf8"));
+const BUNDLED_BLOCKLIST_ASSERTIONS = 5;
+const feedDomain = (host) => getDomain(host, { allowPrivateDomains: true }) || host;
+const feedClassificationFixtures = [
+  {
+    name: "Zoom meeting feed entries are excluded from hostname blocking",
+    url: "https://us06web.zoom.us/j/81047233050",
+    expected: { skipped: true, reason: "protected-host", host: "us06web.zoom.us" },
+  },
+  {
+    name: "shared hosting tenant remains isolated from platform root",
+    url: "https://evil-tenant.netlify.app/login",
+    expected: { skipped: false, kind: "apex-domain", value: "evil-tenant.netlify.app" },
+  },
+  {
+    name: "malicious subdomain is stored as an exact host",
+    url: "https://login.attacker-owned.example/session",
+    expected: { skipped: false, kind: "exact-host", value: "login.attacker-owned.example" },
+  },
+  {
+    name: "attacker-owned apex is stored as an explicit apex domain",
+    url: "https://attacker-owned.example/login",
+    expected: { skipped: false, kind: "apex-domain", value: "attacker-owned.example" },
+  },
+];
+
 targetedRegressionFixtures.forEach((fixture) => {
   const result = fixture.evaluate(fixtureHtml(fixture.file));
   assert.equal(
@@ -394,6 +484,32 @@ targetedRegressionFixtures.forEach((fixture) => {
     `${fixture.name}: expected ${fixture.expected}, got ${result.level} (${result.score})`
   );
 });
+
+blocklistRegressionFixtures.forEach((fixture) => {
+  const result = blocklist.findMatch(fixture.url, blocklist.compileBlocklist(fixture.data));
+  assert.deepEqual(result, fixture.expected, fixture.name);
+});
+feedClassificationFixtures.forEach((fixture) => {
+  assert.deepEqual(blocklist.classifyFeedUrl(fixture.url, feedDomain), fixture.expected, fixture.name);
+});
+const compiledBundledBlocklist = blocklist.compileBlocklist(bundledBlocklist);
+assert.equal(bundledBlocklist.formatVersion, 2, "bundled blocklist must use the safe version two format");
+assert.equal(bundledBlocklist.exactHosts.includes("zoom.us"), false, "bundled blocklist must not contain the protected Zoom root");
+assert.equal(
+  blocklist.findMatch("https://us06web.zoom.us/j/81047233050", compiledBundledBlocklist),
+  null,
+  "bundled blocklist must not block legitimate Zoom meeting hosts"
+);
+assert.equal(
+  bundledBlocklist.quarantinedLegacyHosts.includes("005102.com"),
+  true,
+  "bundled blocklist must retain legacy values for audit"
+);
+assert.equal(
+  blocklist.findMatch("https://005102.com/login", compiledBundledBlocklist),
+  null,
+  "lossy migrated entries must not create hard blocklist matches"
+);
 
 [
   "google search snippets stay low",
@@ -1182,6 +1298,8 @@ assert.match(backgroundSource, /frameId:\s*0/, "embedded-frame findings must be 
 assert.match(backgroundSource, /resolveShortLink\(url\)/, "pre-click enrichment must support bounded known-shortener resolution");
 assert.match(backgroundSource, /ClariFiScoring\.isShortenerDomain\(url\)/, "short-link resolution must be restricted to known shortener domains");
 assert.match(backgroundSource, /details\.reason === "install"/, "fresh installs must open the protection status page");
+assert.match(backgroundSource, /importScripts\([^)]*"blocklist-policy\.js"/, "background must load the safe blocklist matching policy");
+assert.match(backgroundSource, /ClariFiBlocklist\.findMatch\(host,\s*compiled\)/, "background blocklist lookup must use exact-host and explicit-apex policy");
 const contentSource = fs.readFileSync(path.join(__dirname, "..", "content.js"), "utf8");
 assert.match(contentSource, /hasScarewareActionPattern\(changedText\)/, "dynamic scareware insertion must trigger a rescan");
 assert.match(contentSource, /setTimeout\(scanPage,\s*7000\)/, "late-loading ad frames must receive a bounded follow-up scan");
@@ -1196,4 +1314,4 @@ assert.ok(scoreLinkIntentSource, "scoreLinkIntent source should be available for
 assert.ok(!/\bfetch\s*\(\s*url\s*[,)]/.test(scoreLinkIntentSource), "pre-click scoring must never fetch the candidate destination URL");
 assert.ok(!/chrome\.tabs\.(?:update|create)|location\.(?:assign|replace)|window\.open/.test(scoreLinkIntentSource), "pre-click scoring must not navigate the active browser session");
 
-console.log(`Passed ${fixtures.length + targetedRegressionFixtures.length + 106} ClariFi scoring fixtures.`);
+console.log(`Passed ${fixtures.length + targetedRegressionFixtures.length + blocklistRegressionFixtures.length + feedClassificationFixtures.length + BUNDLED_BLOCKLIST_ASSERTIONS + 108} ClariFi scoring fixtures.`);

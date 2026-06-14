@@ -1,7 +1,7 @@
 // ClariFi background.js - MV3 service worker
 // Owns page results, external lookups, optional AI analysis, and popup requests.
 
-importScripts("vendor/tldts.min.js", "scoring.js");
+importScripts("vendor/tldts.min.js", "scoring.js", "blocklist-policy.js");
 
 const tabResults = new Map();
 const linkIntentResults = new Map();
@@ -310,11 +310,9 @@ async function loadKnownBadDomains() {
     const response = await fetch(extensionResourceUrl);
     if (!response.ok) throw new Error(`HTTP ${response.status} loading ${extensionResourceUrl}`);
     const data = await response.json();
-    const domains = Array.isArray(data.domains) ? data.domains : [];
     knownBadDomainsCache = {
       ...data,
-      domains,
-      domainSet: new Set(domains),
+      compiled: ClariFiBlocklist.compileBlocklist(data),
     };
   } catch (error) {
     if (chrome.runtime.getManifest().update_url === undefined) {
@@ -337,17 +335,14 @@ async function checkKnownBadDomains(url) {
         score: 0,
       };
     }
-    const { domainSet } = await loadKnownBadDomains();
-    const labels = host.split(".");
-    const match = labels
-      .map((_, index) => labels.slice(index).join("."))
-      .find((candidate) => domainSet?.has(candidate));
+    const { compiled } = await loadKnownBadDomains();
+    const match = ClariFiBlocklist.findMatch(host, compiled);
     if (!match) {
       return {
         source: "Known bad domains",
         level: "Low",
         label: "No local blocklist match",
-        detail: "The bundled URLhaus-style list did not match this domain.",
+        detail: "The bundled exact-host blocklist did not match this destination.",
         score: 0,
       };
     }
@@ -355,7 +350,7 @@ async function checkKnownBadDomains(url) {
       source: "Known bad domains",
       level: "High",
       label: "Local blocklist match",
-      detail: `Domain matched local blocklist entry: ${match}.`,
+      detail: `${match.scope === "exact-host" ? "Host" : "Domain"} matched local blocklist entry: ${match.match}.`,
       score: 45,
     };
   } catch (_) {
