@@ -333,6 +333,74 @@
     return visibleText(clone).slice(0, maxLength);
   }
 
+  function readableUrlTokens(value) {
+    const raw = String(value || "");
+    if (!raw || raw.startsWith("data:")) return "";
+    try {
+      const decoded = decodeURIComponent(raw);
+      const url = new URL(decoded, location.href);
+      return `${url.hostname} ${url.pathname} ${url.search}`
+        .replace(/\.[a-z0-9]{2,5}(?=$|[?#])/gi, " ")
+        .replace(/[-_/?.=&%+]+/g, " ");
+    } catch (_) {
+      try {
+        return decodeURIComponent(raw).replace(/[-_/?.=&%+]+/g, " ");
+      } catch (__) {
+        return raw.replace(/[-_/?.=&%+]+/g, " ");
+      }
+    }
+  }
+
+  function visualEvidenceText(node, maxLength = 2200) {
+    if (!node || isClariFiUiElement(node) || isDemoOrExampleElement(node)) return "";
+    const pieces = [evidenceText(node, maxLength)];
+    const descendants = node.querySelectorAll
+      ? [...node.querySelectorAll("img,svg,canvas,video,source,[aria-label],[title],[role='img'],button,[role='button'],input")]
+      : [];
+    const elements = [node, ...descendants];
+    elements.slice(0, 80).forEach((el) => {
+      if (isClariFiUiElement(el) || isDemoOrExampleElement(el)) return;
+      [
+        "alt",
+        "aria-label",
+        "title",
+        "placeholder",
+        "value",
+        "src",
+        "currentSrc",
+        "data-src",
+        "data-original",
+        "href",
+      ].forEach((attr) => {
+        const value = attr === "currentSrc" ? el.currentSrc : el.getAttribute?.(attr);
+        if (!value) return;
+        pieces.push(attr.includes("src") || attr === "href" ? readableUrlTokens(value) : value);
+      });
+      try {
+        const style = getComputedStyle(el);
+        const background = style.backgroundImage || "";
+        if (background && background !== "none") {
+          [...background.matchAll(/url\(["']?([^"')]+)["']?\)/gi)].forEach((match) => pieces.push(readableUrlTokens(match[1])));
+        }
+      } catch (_) {}
+    });
+    return pieces.join(" ").replace(/\s+/g, " ").trim().slice(0, maxLength);
+  }
+
+  function hasVisualSurface(el) {
+    if (!el || isClariFiUiElement(el) || isDemoOrExampleElement(el)) return false;
+    const rect = el.getBoundingClientRect?.();
+    const viewportArea = Math.max(1, window.innerWidth * window.innerHeight);
+    const areaRatio = rect ? (Math.max(0, rect.width) * Math.max(0, rect.height)) / viewportArea : 0;
+    const visualNode = el.matches?.("img,svg,canvas,video,[role='img']") ||
+      el.querySelector?.("img,svg,canvas,video,[role='img']");
+    let hasBackgroundImage = false;
+    try {
+      hasBackgroundImage = /url\(/i.test(getComputedStyle(el).backgroundImage || "");
+    } catch (_) {}
+    return Boolean(visualNode || hasBackgroundImage || areaRatio > 0.35);
+  }
+
   function refreshPreferences() {
     chrome.storage.sync.get([PREFERENCE_KEYS.quietMode, PREFERENCE_KEYS.suppressedSites], (data) => {
       quietMode = data[PREFERENCE_KEYS.quietMode] !== false;
@@ -521,20 +589,20 @@
       if (isOverlayLikeElement(el)) candidates.add(el);
     });
     if (sparsePage && document.body) {
-      const bodyText = evidenceText(document.body, 1800);
+      const bodyText = visualEvidenceText(document.body, 2200);
       if (hasScarewareActionPattern(bodyText)) candidates.add(document.body);
     }
     return [...candidates].filter((el) => {
-      const text = visibleText(el);
+      const text = visualEvidenceText(el, 2200);
       const sparseScareware = sparsePage && el === document.body && hasScarewareActionPattern(text);
-      return text.length >= 12 && (isOverlayLikeElement(el) || sparseScareware) && /allow|robot|notification|vpn|download|install|update now|out of date|outdated|known vulnerabilities?|virus|viruses|malware|infected|support|remote access|call now|gift card|wire transfer|crypto|browser locked|security warning|safety warning|quick scan/i.test(text);
+      return text.length >= 12 && (isOverlayLikeElement(el) || sparseScareware || hasVisualSurface(el)) && /allow|robot|captcha|human verification|suspicious traffic|ddos[-\s]?guard|notification|vpn|download|install|update now|out of date|outdated|known vulnerabilities?|virus|viruses|malware|infected|support|remote access|call now|gift card|wire transfer|crypto|browser locked|security warning|safety warning|quick scan/i.test(text);
     }).slice(0, 8);
   }
 
   function hasPermissionActionControl(el) {
     const container = closestMeaningfulContainer(el);
     return [...container.querySelectorAll("button,[role='button'],a[href]")].some((control) =>
-      /\b(?:allow|enable notifications?|continue|verify|start|watch|unlock|open)\b/i.test(visibleText(control))
+      /\b(?:allow|enable notifications?|continue|verify|start|watch|unlock|open|scan|check)\b/i.test(visualEvidenceText(control, 500))
     );
   }
 
@@ -542,7 +610,7 @@
     const candidates = new Set();
     document.querySelectorAll("h1,h2,h3,p,main,[role='main'],section,[role='dialog'],dialog").forEach((el) => {
       if (isClariFiUiElement(el) || isDemoOrExampleElement(el)) return;
-      const text = evidenceText(el, 1600);
+      const text = visualEvidenceText(el, 1800);
       const overlayLike = isOverlayLikeElement(el);
       const actionControl = hasPermissionActionControl(el);
       if (text && ClariFiScoring.shouldEvaluatePermissionTrap({
@@ -554,7 +622,7 @@
       })) candidates.add(el);
     });
     if (document.body && !isPassiveSurface(pageType)) {
-      const bodyText = evidenceText(document.body, 4000);
+      const bodyText = visualEvidenceText(document.body, 4000);
       if (ClariFiScoring.hasNotificationPermissionTrap(bodyText, { sparsePage })) candidates.add(document.body);
     }
     return [...candidates]
@@ -601,17 +669,19 @@
     elementRectCache = new WeakMap();
     ensureStyles();
     clearFlags();
-    const bodyTextLength = evidenceText(document.body, 10000).length;
-    const sparsePage = Boolean(document.body && document.body.children.length <= 24 && bodyTextLength <= 700);
-    const pageType = currentPageType("", sparsePage ? "sparse-page" : "");
+    const bodyEvidence = visualEvidenceText(document.body, 10000);
+    const bodyTextLength = bodyEvidence.length;
+    const sparsePage = Boolean(document.body && document.body.children.length <= 24 && bodyTextLength <= 900);
+    const pageType = currentPageType(bodyEvidence.slice(0, 2500), sparsePage ? "sparse-page" : "");
     const passiveSurface = isPassiveSurface(pageType);
     const permissionCandidates = collectPermissionTrapCandidates({ pageType, sparsePage });
     const flags = [];
     const popupSignals = [];
     const popupTexts = [];
     flagOpaqueActionLinks(flags, passiveSurface);
-    collectPopupCandidates({ sparsePage }).forEach((el) => {
-      const text = visibleText(el).slice(0, 1400);
+    const popupCandidates = collectPopupCandidates({ sparsePage });
+    popupCandidates.forEach((el) => {
+      const text = visualEvidenceText(el, 1800).slice(0, 1400);
       popupTexts.push(text);
       const score = ClariFiScoring.scoreInteractionRisk({
         type: "popup_action",
@@ -619,6 +689,7 @@
         localText: text,
         overlayLike: true,
         weakDismissal: !hasClearDismissal(el),
+        visualSurface: hasVisualSurface(el),
         pageType,
       });
       score.signals.filter((signal) => signal.level !== "Low").forEach((signal) => {
@@ -627,7 +698,7 @@
       });
     });
     permissionCandidates.forEach((el) => {
-      const text = visibleText(el).slice(0, 1600);
+      const text = visualEvidenceText(el, 2000).slice(0, 1600);
       popupTexts.push(text);
       const score = ClariFiScoring.scoreInteractionRisk({
         type: "notification_permission",
@@ -640,6 +711,25 @@
       });
       score.signals.forEach((signal) => {
         popupSignals.push(signal);
+        if (!passiveSurface && signal.level !== "Low" && ClariFiScoring.isCoreRiskSignal(signal)) flagNode(flags, el, signal);
+      });
+    });
+    const visualVerificationCandidates = new Set([...popupCandidates, ...permissionCandidates]);
+    if (sparsePage && document.body) visualVerificationCandidates.add(document.body);
+    visualVerificationCandidates.forEach((el) => {
+      const text = visualEvidenceText(el, 2200);
+      const score = ClariFiScoring.scoreVisualVerificationTrap({
+        url: location.href,
+        localText: text,
+        pageType,
+        overlayLike: isOverlayLikeElement(el),
+        sparsePage,
+        actionControl: hasPermissionActionControl(el),
+        visualSurface: hasVisualSurface(el),
+      });
+      score.signals.forEach((signal) => {
+        popupSignals.push(signal);
+        popupTexts.push(text);
         if (!passiveSurface && signal.level !== "Low" && ClariFiScoring.isCoreRiskSignal(signal)) flagNode(flags, el, signal);
       });
     });
@@ -1265,8 +1355,19 @@
         }
         if (node.nodeType !== Node.ELEMENT_NODE) return false;
         if (node.matches?.(popupSelector) || node.querySelector?.(popupSelector)) return true;
-        const changedText = visibleText(node).slice(0, 2200);
-        return ClariFiScoring.hasNotificationPermissionTrap(changedText) || hasScarewareActionPattern(changedText);
+        const changedText = visualEvidenceText(node, 2400);
+        const visualVerification = ClariFiScoring.scoreVisualVerificationTrap({
+          url: location.href,
+          localText: changedText,
+          pageType: currentPageType(changedText),
+          overlayLike: isOverlayLikeElement(node),
+          sparsePage: false,
+          actionControl: hasPermissionActionControl(node),
+          visualSurface: hasVisualSurface(node),
+        });
+        return ClariFiScoring.hasNotificationPermissionTrap(changedText) ||
+          hasScarewareActionPattern(changedText) ||
+          visualVerification.level === "High";
       }));
       if (!relevantChange) return;
       scheduleScan(600);

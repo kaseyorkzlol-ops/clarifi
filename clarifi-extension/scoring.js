@@ -146,10 +146,13 @@
   };
 
   const POPUP_TEXT_SIGNAL_TYPES = new Set(["notification-trap", "forced-download-ad", "scareware-popup"]);
-  const DECISIVE_ACTION_TYPES = new Set(["notification-trap", "sensitive-form", "brand-impersonation", "link-mismatch", "forced-download-ad", "scareware-popup", "support-phone", "remote-access", "popup-payment"]);
+  const VISUAL_VERIFICATION_PATTERN = /\b(?:not a robot|captcha|human check|human verification|suspicious traffic|ddos[-\s]?guard|botguard|verify (?:your|this) (?:browser|device|session)|checking your browser|security check)\b/i;
+  const SUSPICIOUS_VERIFICATION_CONTEXT_PATTERN = /\b(?:not the robot|suspicious traffic|ddos[-\s]?guard|botguard|security check|verify (?:your|this) (?:browser|device|session)|prove (?:you are|you're) human)\b/i;
+  const BENIGN_VERIFICATION_PROVIDER_PATTERN = /\b(?:recaptcha|hcaptcha|turnstile|cloudflare|select every square|select all images|privacy terms)\b/i;
+  const DECISIVE_ACTION_TYPES = new Set(["notification-trap", "visual-verification", "sensitive-form", "brand-impersonation", "link-mismatch", "forced-download-ad", "scareware-popup", "support-phone", "remote-access", "popup-payment"]);
   const DECISIVE_POPUP_CORE_TYPES = new Set(["forced-download-ad", "scareware-popup", "support-phone", "remote-access", "popup-payment"]);
   const POPUP_ACTION_EVIDENCE_TYPES = new Set(["forced-popup-action", "support-phone", "remote-access", "popup-payment"]);
-  const PAGE_INTERVENTION_TYPES = new Set(["notification-trap", "forced-download-ad", "scareware-popup", "support-phone", "remote-access", "popup-payment"]);
+  const PAGE_INTERVENTION_TYPES = new Set(["notification-trap", "visual-verification", "forced-download-ad", "scareware-popup", "support-phone", "remote-access", "popup-payment"]);
 
   const SCAM_PATTERN_RULES = [
     [/click allow|enable notifications|not a robot|notification permission/, "notification permission trap"],
@@ -276,6 +279,7 @@
     "sensitive-form",
     "sensitive-data",
     "notification-trap",
+    "visual-verification",
     "brand-impersonation",
     "link-mismatch",
     "forced-download-ad",
@@ -771,7 +775,7 @@
     return scoreSignals(signals, { pageType: "permission_trap", pageText: localText || "" });
   }
 
-  function scorePredatoryPopup({ localText, overlayLike, weakDismissal, pageType } = {}) {
+  function scorePredatoryPopup({ localText, overlayLike, weakDismissal, pageType, visualSurface = false } = {}) {
     const text = localText || "";
     const signals = analyzePageText(text, { overlayLike }).filter((signal) => POPUP_TEXT_SIGNAL_TYPES.has(signal.type));
     const hasPhone = PREDATORY_POPUP_PATTERNS.phone.test(text);
@@ -780,6 +784,8 @@
     const hasForcedAction = signals.some((signal) => signal.type === "forced-download-ad") ||
       PREDATORY_POPUP_PATTERNS.forcedAction.test(text);
     const hasSecurityClaim = PREDATORY_POPUP_PATTERNS.securityClaim.test(text);
+    const hasImageOnlySecurityAction = visualSurface && overlayLike && hasForcedAction &&
+      /\b(?:quick scan|security scan|scan now|scan|remove|clean|protect|virus|malware)\b/i.test(text);
 
     if (overlayLike && (hasSecurityClaim || hasForcedAction)) {
       signals.push(makeSignal(
@@ -794,11 +800,53 @@
     if (hasPhone) signals.push(makeSignal("support-phone", "High", 35, "Fake virus alert - pressure to call a phone number or install remote access software", "Legitimate browser security warnings do not require calling a phone number.", { source: "Popup behavior", category: "support-action" }));
     if (hasRemoteAccess) signals.push(makeSignal("remote-access", "High", 30, "Fake virus alert - pressure to call a phone number or install remote access software", "The popup asks the user to install or start remote-access software.", { source: "Popup behavior", category: "support-action" }));
     if (hasPaymentPressure) signals.push(makeSignal("popup-payment", "High", 35, "Irreversible payment pressure", "The popup connects a security or refund claim to an irreversible payment method.", { source: "Popup behavior", category: "payment" }));
+    if (hasImageOnlySecurityAction && !signals.some((signal) => signal.type === "scareware-popup")) {
+      signals.push(makeSignal(
+        "scareware-popup",
+        "High",
+        38,
+        "Image-heavy fake security prompt",
+        "The page uses an image-heavy modal with a security-scan action, a common pattern for fake antivirus and scareware prompts.",
+        { source: "Visual page scan", category: "scareware-popup" }
+      ));
+    }
     if (hasForcedAction) signals.push(makeSignal("forced-popup-action", "Low", 4, "Forced-action language", "The popup pressures the user to act. This only supports a warning when a core risky action is also present.", { source: "Popup behavior", category: "context", independent: false }));
     if (weakDismissal) signals.push(makeSignal("weak-dismissal", "Low", 0, "Weak dismissal", "The popup is difficult to dismiss. This is informational and does not determine risk.", { source: "Popup behavior", category: "context", independent: false }));
     if (!signals.length) return scoreSignals([], { pageType: pageType || "generic_page", pageText: localText || "" });
     const popupType = signals.some((signal) => signal.type === "notification-trap") ? "permission_trap" : "predatory_popup";
     return scoreSignals(signals, { pageType: popupType, pageText: localText || "" });
+  }
+
+  function scoreVisualVerificationTrap({
+    localText,
+    pageType,
+    overlayLike = false,
+    sparsePage = false,
+    actionControl = false,
+    visualSurface = false,
+    url = "",
+  } = {}) {
+    const text = String(localText || "");
+    if (!text || isPassivePageType(pageType)) return scoreSignals([], { pageType: pageType || "generic_page", pageText: text });
+    if (!VISUAL_VERIFICATION_PATTERN.test(text)) return scoreSignals([], { pageType: pageType || "generic_page", pageText: text });
+    if (isTrusted(url) && !sparsePage && !overlayLike) return scoreSignals([], { pageType: pageType || "generic_page", pageText: text });
+
+    const suspiciousContext = SUSPICIOUS_VERIFICATION_CONTEXT_PATTERN.test(text);
+    const suspiciousUrl = analyzeUrl(url, text).some((signal) => (signal.weight || 0) >= 13);
+    const screenshotLikeGate = visualSurface && (actionControl || sparsePage || overlayLike) && !BENIGN_VERIFICATION_PROVIDER_PATTERN.test(text);
+    if (!suspiciousContext && !suspiciousUrl && !screenshotLikeGate) {
+      return scoreSignals([], { pageType: pageType || "generic_page", pageText: text });
+    }
+
+    const signal = makeSignal(
+      "visual-verification",
+      "High",
+      40,
+      "Suspicious visual verification gate",
+      "The page presents a sparse or image-heavy anti-bot check that can hide a permission prompt, redirect, or fake verification flow.",
+      { source: "Visual page scan", category: "verification" }
+    );
+    return scoreSignals([signal], { pageType: "permission_trap", pageText: text, url });
   }
 
   function visibleTextLooksLikeUrlClaim(text, visibleHost) {
@@ -896,6 +944,14 @@
       why: signal.detail,
       action: "Do not click Allow. Real CAPTCHA checks do not require notification permission.",
     };
+    signal = find("visual-verification");
+    if (signal) return {
+      category: "visual_verification",
+      title: "Suspicious Verification Gate",
+      what: signal.detail,
+      why: "Image-heavy fake CAPTCHA and anti-bot pages are often used to hide notification, redirect, or malware handoff steps.",
+      action: "Do not complete the prompt unless you reached this page from a site you trust. Close the tab and navigate directly if unsure.",
+    };
     signal = find("forced-download-ad", "scareware-popup", "support-phone", "remote-access");
     if (signal) return {
       category: "suspicious_download",
@@ -975,6 +1031,7 @@
     const hasFormActionMismatch = signals.some((signal) => signal.type === "form-action-mismatch");
     const hasOpaqueActionCaution = signals.some((signal) => signal.type === "opaque-destination" && (signal.weight || 0) >= 25);
     const hasConfirmedPermissionTrap = signals.some((signal) => signal.type === "notification-trap" && signal.level === "High");
+    const hasVisualVerificationTrap = signals.some((signal) => signal.type === "visual-verification" && signal.level === "High");
     const hasTrustedReputation = signals.some((signal) =>
       signal.type === "domain-reputation" &&
       signal.reputation === "trusted" &&
@@ -995,6 +1052,7 @@
     if (hasSensitive && hasFormActionMismatch && hasUrlRisk) score = Math.max(score, 65);
     if (isPassivePageType(pageType) && !hasKnownBad) score = Math.min(score, 24);
     if (hasConfirmedPermissionTrap) score = Math.max(score, 72);
+    if (hasVisualVerificationTrap) score = Math.max(score, 72);
     const hasDecisivePopupCore = signals.some((signal) =>
       DECISIVE_POPUP_CORE_TYPES.has(signal.type)
     );
@@ -1009,10 +1067,10 @@
     );
     if (!hasKnownBad && coreSignals.length === 0 && !hasDecisiveDestinationContext && !hasOpaqueActionCaution && !hasReputationSignal) score = Math.min(score, 24);
     if (trusted && !hasKnownBad && !hasDecisiveAction && coreCategories.size < 2) score = Math.min(score, 12);
-    if (trusted && !hasKnownBad && hasDecisiveAction && coreCategories.size < 2 && !hasConfirmedPermissionTrap) score = Math.min(score, 59);
+    if (trusted && !hasKnownBad && hasDecisiveAction && coreCategories.size < 2 && !hasConfirmedPermissionTrap && !hasVisualVerificationTrap) score = Math.min(score, 59);
 
     score = Math.max(0, Math.min(100, score));
-    const level = hasConfirmedPermissionTrap
+    const level = hasConfirmedPermissionTrap || hasVisualVerificationTrap
       ? "High"
       : pageType === "permission_trap" || pageType === "predatory_popup"
       ? levelFromScore(score, Math.max(categories.size, 2), hasKnownBad)
@@ -1255,6 +1313,7 @@
         localText: input.localText,
         overlayLike: input.overlayLike,
         weakDismissal: input.weakDismissal,
+        visualSurface: input.visualSurface,
         pageType: input.pageType,
       });
     } else {
@@ -1377,6 +1436,7 @@
     scoreSensitiveAction,
     scorePermissionTrap,
     scorePredatoryPopup,
+    scoreVisualVerificationTrap,
     scoreInteractionRisk,
     surfaceTrustFor,
     toInteractionRisk,

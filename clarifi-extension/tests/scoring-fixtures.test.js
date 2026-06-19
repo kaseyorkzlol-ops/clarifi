@@ -1319,6 +1319,45 @@ assert.equal(fakeMcAfeeScan.level, "High", `fake antivirus quick-scan prompt exp
 assert.equal(fakeMcAfeeScan.primaryRisk.title, "Scareware or Fake Support Prompt", "fake antivirus prompt should explain the scareware risk");
 assert.equal(scoring.shouldIntervenePage(fakeMcAfeeScan), true, "fake antivirus quick-scan prompt should activate the intervention shield");
 
+const imageOnlyFakeMcAfeeScan = scoring.scorePredatoryPopup({
+  localText: "ad image mcafee safety warning compromised websites viruses under virus threat run quick scan button",
+  overlayLike: true,
+  weakDismissal: true,
+  visualSurface: true,
+});
+assert.equal(imageOnlyFakeMcAfeeScan.level, "High", `image-only fake antivirus expected High, got ${imageOnlyFakeMcAfeeScan.level} (${imageOnlyFakeMcAfeeScan.score})`);
+assert.equal(scoring.shouldIntervenePage(imageOnlyFakeMcAfeeScan), true, "image-only fake antivirus should activate the intervention shield");
+
+const quickScanScreenshotOnly = scoring.scorePredatoryPopup({
+  localText: "Run Quick Scan",
+  overlayLike: true,
+  weakDismissal: true,
+  visualSurface: true,
+});
+assert.equal(quickScanScreenshotOnly.level, "High", `screenshot-only quick-scan modal expected High, got ${quickScanScreenshotOnly.level} (${quickScanScreenshotOnly.score})`);
+
+const visualDdosGuardTrap = scoring.scoreVisualVerificationTrap({
+  url: "https://captcha-verify-now.click/step1",
+  localText: "DDOS-GUARD captcha I'm not a robot suspicious traffic coming from your network determine that you are not the robot",
+  pageType: "unknown_sparse_page",
+  sparsePage: true,
+  actionControl: true,
+  visualSurface: true,
+});
+assert.equal(visualDdosGuardTrap.level, "High", `image-heavy fake anti-bot gate expected High, got ${visualDdosGuardTrap.level} (${visualDdosGuardTrap.score})`);
+assert.equal(visualDdosGuardTrap.primaryRisk.title, "Suspicious Verification Gate", "fake anti-bot gate should explain the visual verification risk");
+assert.equal(scoring.shouldIntervenePage(visualDdosGuardTrap), true, "fake anti-bot gate should activate the intervention shield");
+
+const ordinaryImageCaptcha = scoring.scoreVisualVerificationTrap({
+  url: "https://forms.example.org/check",
+  localText: "reCAPTCHA privacy terms Select every square containing a bicycle",
+  pageType: "generic_page",
+  sparsePage: true,
+  actionControl: true,
+  visualSurface: true,
+});
+assert.equal(ordinaryImageCaptcha.level, "Low", "ordinary provider CAPTCHA without suspicious context must remain Low");
+
 const fakeOperaUpdate = scoring.scorePredatoryPopup({
   localText: "Security vulnerability detected in your current version. Your Opera for Windows is Out of Date. Version has known vulnerabilities. Update now - takes 30 seconds.",
   overlayLike: true,
@@ -1432,6 +1471,8 @@ assert.match(
   "active fake CAPTCHA traps nested outside semantic containers must receive a guarded body-text fallback"
 );
 assert.match(contentSource, /hasScarewareActionPattern\(changedText\)/, "dynamic scareware insertion must trigger a rescan");
+assert.match(contentSource, /function visualEvidenceText/, "content scan must extract OCR-free visual evidence from image-heavy scam surfaces");
+assert.match(contentSource, /scoreVisualVerificationTrap\(/, "content scan must score sparse image-heavy fake verification gates");
 assert.match(contentSource, /setTimeout\(scanPage,\s*7000\)/, "late-loading ad frames must receive a bounded follow-up scan");
 assert.match(contentSource, /flagOpaqueActionLinks\(flags,\s*passiveSurface\)/, "opaque stream actions must receive link-level caution without raising page risk");
 assert.match(contentSource, /frameRiskBuffer\.get\(frameUrl\)/, "top-frame warnings must deduplicate repeated iframe findings");
@@ -1444,4 +1485,4 @@ assert.ok(scoreLinkIntentSource, "scoreLinkIntent source should be available for
 assert.ok(!/\bfetch\s*\(\s*url\s*[,)]/.test(scoreLinkIntentSource), "pre-click scoring must never fetch the candidate destination URL");
 assert.ok(!/chrome\.tabs\.(?:update|create)|location\.(?:assign|replace)|window\.open/.test(scoreLinkIntentSource), "pre-click scoring must not navigate the active browser session");
 
-console.log(`Passed ${fixtures.length + targetedRegressionFixtures.length + blocklistRegressionFixtures.length + feedClassificationFixtures.length + BUNDLED_BLOCKLIST_ASSERTIONS + 108} ClariFi scoring fixtures.`);
+console.log(`Passed ${fixtures.length + targetedRegressionFixtures.length + blocklistRegressionFixtures.length + feedClassificationFixtures.length + BUNDLED_BLOCKLIST_ASSERTIONS + 115} ClariFi scoring fixtures.`);
