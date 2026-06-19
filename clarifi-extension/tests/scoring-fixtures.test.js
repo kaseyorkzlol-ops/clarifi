@@ -966,6 +966,37 @@ const trustedButActiveTrap = scoring.scoreSignals([
 });
 assert.equal(trustedButActiveTrap.level, "High", "domain reputation must not suppress a structurally confirmed active trap");
 
+const trustedReputationWithStructuralConcern = scoring.scoreSignals(
+  [
+    scoring.makeSignal("url", "Medium", 35, "Suspicious TLD", "Domain uses a high-risk TLD.", { source: "URL analysis", category: "url", independent: true }),
+    scoring.makeSignal("account-threat", "Medium", 30, "Account threat language", "Page contains urgent account threat language.", { source: "Page text", category: "context", independent: false }),
+    { type: "domain-reputation", source: "ClariFi domain reputation", level: "Low", label: "Established domain reputation", weight: -30, score: -30, reputation: "trusted", confidence: 0.9, independent: false },
+  ],
+  { url: "https://support-zoom-verify.top/account", pageType: "generic_page" }
+);
+assert.ok(
+  trustedReputationWithStructuralConcern.score >= 25,
+  "trusted reputation must not cap a structurally-concerning result to 12 - score must remain proportional"
+);
+assert.notEqual(
+  trustedReputationWithStructuralConcern.level,
+  "Low",
+  "trusted reputation on a Medium-concern page must not force level to Low"
+);
+
+const fakeCaptchaWithUnknownReputation = scoring.scoreSignals(
+  [
+    scoring.makeSignal("urgency", "Low", 6, "Urgency language", "Page uses urgency phrasing.", { source: "Page text", category: "urgency", independent: false }),
+    scoring.makeSignal("account-threat", "Medium", 14, "Verification pressure", "Page demands verification to continue.", { source: "Page text", category: "context", independent: false }),
+    { type: "domain-reputation", source: "ClariFi domain reputation", level: "Low", label: "No reputation record", weight: 0, score: 0, reputation: "unknown", confidence: 0, independent: false },
+  ],
+  { url: "https://captcha-verify-now.click/step1", pageType: "generic_page" }
+);
+assert.ok(
+  fakeCaptchaWithUnknownReputation.score >= 18,
+  "unknown reputation must not activate the no-core-signals cap - score must reflect structural signals"
+);
+
 const sparseAllowInstruction = scoring.scorePermissionTrap({
   localText: 'Press "Allow" to prove you are not a robot.',
   pageType: "generic_page",
