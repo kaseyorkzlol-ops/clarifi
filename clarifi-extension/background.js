@@ -15,6 +15,7 @@ const domainReputationCache = new Map();
 const LINK_CACHE_TTL_MS = 10 * 60 * 1000;
 const PERSONAL_BLOCKLIST_TTL_MS = 5 * 60 * 1000;
 const DOMAIN_REPUTATION_TTL_MS = 24 * 60 * 60 * 1000;
+const DOMAIN_REPUTATION_NOT_CONFIGURED_TTL_MS = 5 * 60 * 1000;
 const FRAME_RISK_DEDUP_MS = 500;
 
 const CONFIG_KEYS = {
@@ -441,7 +442,23 @@ async function checkDomainReputation(url) {
   const cached = domainReputationCache.get(host);
   if (cached && cached.expiresAt > Date.now()) return cached.signal;
 
-  const config = await getStorage([CONFIG_KEYS.backendUrl]);
+  const config = await getStorage([CONFIG_KEYS.backendUrl, CONFIG_KEYS.userToken]);
+  if (!config[CONFIG_KEYS.userToken]) {
+    const signal = {
+      type: "domain-reputation",
+      source: "ClariFi domain reputation",
+      level: "Low",
+      label: "Reputation not configured",
+      detail: "Connect an account token in Settings to enable live domain reputation.",
+      weight: 0,
+      score: 0,
+      reputation: "not_configured",
+      confidence: 0,
+      independent: false,
+    };
+    domainReputationCache.set(host, { signal, expiresAt: Date.now() + DOMAIN_REPUTATION_NOT_CONFIGURED_TTL_MS });
+    return signal;
+  }
   const backendUrl = String(config[CONFIG_KEYS.backendUrl] || "https://clarifihq.com").replace(/\/$/, "");
   try {
     const response = await fetch(`${backendUrl}/api/reputation?host=${encodeURIComponent(host)}`);

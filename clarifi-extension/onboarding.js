@@ -30,10 +30,10 @@ chrome.storage.local.get(Object.values(CONFIG_KEYS), (config) => {
   } catch (_) {}
   setLayer(
     "reputation",
-    Boolean(reputationHost),
-    reputationHost
+    Boolean(reputationHost && userToken),
+    reputationHost && userToken
       ? `Hostname reputation uses ${reputationHost}.`
-      : "No reputation service is configured."
+      : "Not connected. Add an account token in Settings to enable live reputation lookups."
   );
   setLayer(
     "blocklist",
