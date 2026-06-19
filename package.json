@@ -8,7 +8,8 @@
     "start": "next start",
     "lint": "next lint",
     "test:scoring": "node clarifi-extension/tests/scoring-fixtures.test.js",
-    "package:extension": "powershell -ExecutionPolicy Bypass -File scripts/package-extension.ps1"
+    "package:extension": "powershell -ExecutionPolicy Bypass -File scripts/package-extension.ps1",
+    "update-blocklist": "node scripts/update-blocklist.mjs"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.45.4",

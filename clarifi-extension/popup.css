@@ -17,6 +17,7 @@
 }
 
 * { box-sizing: border-box; margin: 0; padding: 0; }
+[hidden] { display: none !important; }
 
 body {
   width: 360px;
@@ -140,6 +141,19 @@ body {
   line-height: 1.25;
 }
 
+.risk-evidence {
+  display: block;
+  margin-bottom: 5px;
+  color: var(--text2);
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1.35;
+}
+
+.risk-evidence[hidden] { display: none; }
+.risk-evidence.medium { color: var(--med); }
+.risk-evidence.high { color: var(--high); }
+
 .scam-type {
   margin-top: 6px;
   color: var(--accent);
@@ -193,6 +207,29 @@ body {
 }
 
 .flag-row:last-child, .signal-row:last-child, .action-row:last-child { border-bottom: none; }
+
+.section-heading {
+  margin: 12px 0 4px;
+  color: var(--text3);
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+}
+
+.section-heading:first-child { margin-top: 2px; }
+
+.signal-row.calm .action-icon {
+  color: var(--low);
+  font-size: 11px;
+  font-weight: 800;
+}
+
+.signal-row.muted .action-icon,
+.signal-row.muted .row-title,
+.signal-row.muted .row-body {
+  color: var(--text3);
+}
 
 .chip {
   flex-shrink: 0;

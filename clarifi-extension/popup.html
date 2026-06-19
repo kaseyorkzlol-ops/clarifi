@@ -19,16 +19,17 @@
       </div>
       <div class="domain-pill" id="domain-pill">Loading...</div>
     </header>
-    <div class="protection-status" id="protection-status">Protected · checking this page</div>
+    <div class="protection-status" id="protection-status">Protected - checking this page</div>
 
     <div class="score-section" id="score-section">
       <div class="score-wrap">
         <div class="risk-mark" id="risk-mark" aria-hidden="true">i</div>
-        <div class="score-num" id="score-num">Confidence --</div>
+        <div class="score-num" id="score-num">Risk Level --</div>
       </div>
       <div class="score-meta">
         <div class="risk-badge" id="risk-badge">Scanning...</div>
         <div class="risk-title" id="risk-title">Checking risky interactions</div>
+        <div class="risk-evidence" id="risk-evidence" hidden></div>
         <div class="score-desc" id="score-desc">Watching clicks, permissions, downloads, and sensitive forms.</div>
         <div class="scam-type" id="scam-type">Waiting for intent signal</div>
       </div>
@@ -126,10 +127,11 @@
     </div>
 
     <footer class="popup-footer">
-      <button class="btn-ghost" id="btn-mute">Mute site</button>
       <button class="btn-ghost" id="btn-rescan">Rescan</button>
+      <button class="btn-ghost" id="btn-snooze-site" hidden>Snooze on this site</button>
+      <button class="btn-ghost" id="btn-report">Report issue</button>
+      <button class="btn-ghost" id="btn-mute">Mute site</button>
       <button class="btn-ghost" id="btn-block">Block</button>
-      <button class="btn-report" id="btn-report">Report</button>
     </footer>
   </div>
 
