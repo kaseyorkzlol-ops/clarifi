@@ -21,6 +21,8 @@
   let lastHoverResult = null;
   let muted = false;
   let scanTimer = null;
+  let scanIdleHandle = null;
+  let scanIdleFallbackTimer = false;
   let hoverTimer = null;
   let scanGeneration = 0;
   let lastUrl = location.href;
@@ -719,6 +721,36 @@
     });
   }
 
+  function cancelScheduledScan() {
+    clearTimeout(scanTimer);
+    scanTimer = null;
+    if (scanIdleHandle === null) return;
+    if (scanIdleFallbackTimer) clearTimeout(scanIdleHandle);
+    else window.cancelIdleCallback?.(scanIdleHandle);
+    scanIdleHandle = null;
+    scanIdleFallbackTimer = false;
+  }
+
+  function runScanWhenIdle() {
+    scanIdleHandle = null;
+    scanIdleFallbackTimer = false;
+    scanPage();
+  }
+
+  function scheduleScan(delay = 0) {
+    cancelScheduledScan();
+    scanTimer = setTimeout(() => {
+      scanTimer = null;
+      if (typeof window.requestIdleCallback === "function") {
+        scanIdleFallbackTimer = false;
+        scanIdleHandle = window.requestIdleCallback(runScanWhenIdle, { timeout: 200 });
+        return;
+      }
+      scanIdleFallbackTimer = true;
+      scanIdleHandle = setTimeout(runScanWhenIdle, 200);
+    }, delay);
+  }
+
   function ensureFloating(id) {
     let node = document.getElementById(id);
     if (node) return node;
@@ -1116,7 +1148,7 @@
     }, true);
 
     chrome.runtime.onMessage.addListener((msg) => {
-      if (msg.type === "RUN_SCAN") scanPage();
+      if (msg.type === "RUN_SCAN") scheduleScan();
       if (msg.type === "SHOW_FRAME_RISK" && IS_TOP_FRAME && ClariFiScoring.shouldIntervenePage(msg.data)) {
         const frameUrl = msg.data.frameUrl || msg.data.url || "";
         const lastSeenAt = frameRiskBuffer.get(frameUrl) || 0;
@@ -1176,8 +1208,7 @@
         return ClariFiScoring.hasNotificationPermissionTrap(changedText) || hasScarewareActionPattern(changedText);
       }));
       if (!relevantChange) return;
-      clearTimeout(scanTimer);
-      scanTimer = setTimeout(scanPage, 600);
+      scheduleScan(600);
     });
     observer.observe(document.documentElement, {
       childList: true,
@@ -1189,7 +1220,7 @@
         lastUrl = location.href;
         chrome.runtime.sendMessage({ type: "SCAN_INVALIDATED" });
         clearPassiveArtifacts();
-        setTimeout(scanPage, 250);
+        scheduleScan(250);
       }
     }, 1000);
   }
