@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Image from "next/image";
 
 export const metadata: Metadata = {
   title: "ClariFi Privacy Policy",
@@ -26,7 +27,7 @@ export default function PrivacyPage() {
   return (
     <main>
       <header className="siteHeader">
-        <a className="brand" href="/"><span>C</span>ClariFi</a>
+        <a className="brand" href="/"><Image src="/clarifi-logo.png" alt="" width={28} height={28} />ClariFi</a>
         <nav aria-label="Privacy navigation">
           <a href="/#how-it-works">How it works</a>
           <a href="/#checks">What it checks</a>

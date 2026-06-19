@@ -51,14 +51,14 @@ const privacyPromises = [
 
 const benchmarks = [
   {
-    value: "124",
+    value: "176",
     title: "Curated scoring fixtures passing",
-    body: "Local safety checks cover common risky and low-risk browsing patterns."
+    body: "Local safety checks cover risky patterns and benign counterexamples for fake CAPTCHAs, fake downloads, scareware, suspicious links, and sensitive forms."
   },
   {
-    value: "Quiet",
-    title: "Passive pages stay quiet",
-    body: "Normal pages and scam discussions remain Low unless a risky action becomes relevant."
+    value: "0.1.27",
+    title: "Current beta package",
+    body: "The public download is the cleaned Chrome Web Store-ready ZIP with runtime assets only."
   },
   {
     value: "Flagged",
@@ -278,7 +278,7 @@ export default function HomePage() {
 function Header() {
   return (
     <header className="siteHeader">
-      <a className="brand" href="#top"><span>C</span>ClariFi</a>
+      <a className="brand" href="#top"><Image src="/clarifi-logo.png" alt="" width={28} height={28} />ClariFi</a>
       <nav aria-label="Main navigation">
         <a href="#how-it-works">How it works</a>
         <a href="#checks">What it checks</a>
@@ -294,7 +294,7 @@ function Header() {
 function Footer() {
   return (
     <footer className="footer">
-      <a className="brand" href="#top"><span>C</span>ClariFi</a>
+      <a className="brand" href="#top"><Image src="/clarifi-logo.png" alt="" width={28} height={28} />ClariFi</a>
       <span>A beta transparency agent for risky web interactions. Not guaranteed protection.</span>
     </footer>
   );

@@ -38,6 +38,13 @@ button { font: inherit; cursor: pointer; }
   backdrop-filter: blur(14px);
 }
 .brand { display: flex; align-items: center; gap: 9px; font-size: 15px; font-weight: 800; }
+.brand img {
+  width: 28px;
+  height: 28px;
+  border-radius: 7px;
+  object-fit: contain;
+  box-shadow: 0 6px 18px rgba(32, 37, 29, .12);
+}
 .brand span {
   display: grid;
   place-items: center;

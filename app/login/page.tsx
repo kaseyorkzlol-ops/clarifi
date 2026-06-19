@@ -1,8 +1,10 @@
+import Image from "next/image";
+
 export default function LoginPage() {
   return (
     <main>
       <header className="siteHeader">
-        <a className="brand" href="/"><span>C</span>ClariFi</a>
+        <a className="brand" href="/"><Image src="/clarifi-logo.png" alt="" width={28} height={28} />ClariFi</a>
         <nav><a href="/">Home</a><a href="/tester">Tester build</a></nav>
       </header>
 

@@ -23,7 +23,7 @@ export default function TesterPage() {
   return (
     <main>
       <header className="siteHeader">
-        <a className="brand" href="/"><span>C</span>ClariFi</a>
+        <a className="brand" href="/"><Image src="/clarifi-logo.png" alt="" width={28} height={28} />ClariFi</a>
         <nav aria-label="Tester page navigation">
           <a href="/#how-it-works">How it works</a>
           <a href="/#privacy">Privacy</a>
@@ -98,7 +98,7 @@ export default function TesterPage() {
       </section>
 
       <footer className="footer">
-        <a className="brand" href="/"><span>C</span>ClariFi</a>
+        <a className="brand" href="/"><Image src="/clarifi-logo.png" alt="" width={28} height={28} />ClariFi</a>
         <span>A beta safety layer for risky online actions. Not guaranteed protection.</span>
       </footer>
     </main>
