@@ -12,12 +12,14 @@ const PREFERENCE_KEYS = {
   quietMode: "clarifiQuietMode",
   suppressedSites: "clarifiLowRiskSuppressedSites",
 };
+const SESSION_SNOOZE_PREFIX = "snooze:";
 
 let mutedState = false;
 let currentResult = null;
 let toastTimer;
 let quietModeSetting = true;
 let currentSiteSuppressed = false;
+let currentSiteSnoozed = false;
 let currentSiteHost = "";
 
 function normalizeHostname(url) {
@@ -30,6 +32,11 @@ function normalizeHostname(url) {
 
 function renderProtectionStatus() {
   const status = $("protection-status");
+  if (currentSiteSnoozed) {
+    status.textContent = "Snoozed on this site - until browser closes";
+    status.className = "protection-status";
+    return;
+  }
   if (currentResult?.level === "High") {
     status.textContent = "Protected - intervention active";
     status.className = "protection-status high";
@@ -61,7 +68,18 @@ function loadInteractionPreferences() {
       $("setting-site-host").textContent = currentSiteHost
         ? `${currentSiteHost} - high-risk warnings remain active.`
         : "Open a normal webpage to configure this option.";
-      renderProtectionStatus();
+      const snoozeKey = snoozeKeyForHost(currentSiteHost);
+      if (!snoozeKey || !chrome.storage?.session) {
+        currentSiteSnoozed = false;
+        renderProtectionStatus();
+        renderFooterActions(currentResult);
+        return;
+      }
+      chrome.storage.session.get([snoozeKey], (sessionData) => {
+        currentSiteSnoozed = Boolean(sessionData?.[snoozeKey]);
+        renderProtectionStatus();
+        renderFooterActions(currentResult);
+      });
     });
   });
 }
@@ -101,6 +119,10 @@ function createResultRow({ rowClass, chipLevel, chipText, title, body, quote, ic
   }
   row.append(content);
   return row;
+}
+
+function snoozeKeyForHost(host) {
+  return host ? `${SESSION_SNOOZE_PREFIX}${host}` : "";
 }
 
 function createSectionHeading(title) {
@@ -506,6 +528,7 @@ function buildActions(result) {
 function renderFooterActions(result) {
   const safe = !result || (result.score || 0) < 25;
   $("btn-block").hidden = safe;
+  $("btn-snooze-site").hidden = safe || !currentSiteHost || currentSiteSnoozed;
   $("btn-report").textContent = safe ? "Report issue" : "Report";
 }
 
@@ -566,6 +589,17 @@ $("btn-rescan").addEventListener("click", () => {
   showToast("Rescanning page...");
   setTimeout(loadResult, 900);
   setTimeout(loadResult, 2200);
+});
+
+$("btn-snooze-site").addEventListener("click", () => {
+  const key = snoozeKeyForHost(currentSiteHost);
+  if (!key) return;
+  chrome.storage.session.set({ [key]: true }, () => {
+    currentSiteSnoozed = true;
+    showToast(`Snoozed on ${currentSiteHost} for this session`);
+    $("btn-snooze-site").hidden = true;
+    renderProtectionStatus();
+  });
 });
 
 $("btn-mute").addEventListener("click", () => {
