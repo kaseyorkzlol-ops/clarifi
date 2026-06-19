@@ -31,18 +31,18 @@ function normalizeHostname(url) {
 function renderProtectionStatus() {
   const status = $("protection-status");
   if (currentResult?.level === "High") {
-    status.textContent = "Protected · intervention active";
+    status.textContent = "Protected - intervention active";
     status.className = "protection-status high";
     return;
   }
   if (currentResult?.level === "Medium") {
-    status.textContent = "Protected · caution detected";
+    status.textContent = "Protected - caution detected";
     status.className = "protection-status medium";
     return;
   }
   status.textContent = quietModeSetting || currentSiteSuppressed
-    ? "Protected · quiet on safe actions"
-    : "Protected · monitoring risky actions";
+    ? "Protected - quiet on safe actions"
+    : "Protected - monitoring risky actions";
   status.className = "protection-status";
 }
 
@@ -59,7 +59,7 @@ function loadInteractionPreferences() {
       $("setting-site-suppressed").checked = currentSiteSuppressed;
       $("setting-site-suppressed").disabled = !currentSiteHost;
       $("setting-site-host").textContent = currentSiteHost
-        ? `${currentSiteHost} · high-risk warnings remain active.`
+        ? `${currentSiteHost} - high-risk warnings remain active.`
         : "Open a normal webpage to configure this option.";
       renderProtectionStatus();
     });
@@ -103,6 +103,11 @@ function createResultRow({ rowClass, chipLevel, chipText, title, body, quote, ic
   return row;
 }
 
+function createSectionHeading(title) {
+  const row = createElement("div", { className: "section-heading", text: title });
+  return row;
+}
+
 function levelClass(level) {
   return level?.toLowerCase() === "high" ? "high"
     : level?.toLowerCase() === "medium" ? "medium"
@@ -119,11 +124,19 @@ function riskLabel(score, trusted) {
   if (trusted && score < 25) return "Trusted domain";
   if (score >= 60) return "High Risk";
   if (score >= 25) return "Medium Risk";
-  return "Low Risk";
+  return "Protected";
+}
+
+function riskScoreText(result) {
+  if (!result) return "Risk Level --";
+  if ((result.score || 0) < 25) return "Risk Level: Minimal";
+  return `Risk Score: ${result.score}/100`;
 }
 
 function scoreDesc(score, trusted, flagCount, externalStatus, combination) {
-  if (trusted && score < 25) return "ClariFi found no risky interaction on this trusted domain.";
+  if (score < 25) {
+    return "ClariFi did not find suspicious links, forms, downloads, payment prompts, or permission requests on this page.";
+  }
   const suffix = externalStatus === "checking" ? " External reputation checks are still running." : "";
   if (score >= 60) return `ClariFi will stop the risky action and explain what to verify.${suffix}`;
   if (score >= 25) return `ClariFi found a reason to pause, but not enough evidence for a hard block.${suffix}`;
@@ -169,7 +182,7 @@ function render(result) {
   currentResult = result;
   if (!result) {
     $("domain-pill").textContent = "No data";
-    $("score-num").textContent = "Confidence --";
+    $("score-num").textContent = "Risk Level --";
     $("risk-title").textContent = "No interaction result";
     $("score-desc").textContent = "Open a webpage to run a scan.";
     $("scam-type").textContent = "No intent signal";
@@ -179,6 +192,7 @@ function render(result) {
     showEmpty("signal-list", "No signal data yet.");
     showEmpty("action-list", "Complete a scan to see recommendations.");
     renderAi(null);
+    renderFooterActions(null);
     renderProtectionStatus();
     return;
   }
@@ -195,24 +209,29 @@ function render(result) {
     what: "",
     action: "",
   };
-  $("score-num").textContent = `Confidence ${score}/100`;
+  const safe = score < 25;
+  $("score-num").textContent = riskScoreText(result);
   $("risk-mark").textContent = result.level === "High" ? "!" : result.level === "Medium" ? "?" : "OK";
   $("risk-mark").className = `risk-mark ${levelClass(result.level)}`;
-  $("risk-title").textContent = explanation.title;
+  $("risk-title").textContent = safe ? "No risky interaction detected." : explanation.title;
   const evidence = strongestEvidenceLabel(result);
   const evidenceLabel = $("risk-evidence");
   evidenceLabel.textContent = evidence ? `Evidence: ${evidence.label}` : "";
   evidenceLabel.className = `risk-evidence ${evidence ? levelClass(evidence.level || evidence.risk) : ""}`.trim();
-  evidenceLabel.hidden = !evidence;
+  evidenceLabel.hidden = safe || !evidence;
 
   const badge = $("risk-badge");
   badge.textContent = riskLabel(result.score, result.trusted);
   badge.className = `risk-badge ${result.trusted && result.score < 25 ? "low" : levelClass(result.level)}`;
-  $("score-desc").textContent = explanation.what || scoreDesc(result.score, result.trusted, result.flags?.length || 0, result.externalStatus, result.combination);
+  $("score-desc").textContent = safe
+    ? scoreDesc(result.score, result.trusted, result.flags?.length || 0, result.externalStatus, result.combination)
+    : explanation.what || scoreDesc(result.score, result.trusted, result.flags?.length || 0, result.externalStatus, result.combination);
   const pageType = result.pageType ? result.pageType.replace(/_/g, " ") : "unknown page";
   const mode = result.interactionMode === "preclick_only" ? "Pre-click only" : "Page + interaction";
   const safeReason = result.safeReason || (result.score < 25 ? "No page-level scam detected." : "");
-  $("scam-type").textContent = safeReason
+  $("scam-type").textContent = safe
+    ? "Passive page - outbound links checked on hover/click."
+    : safeReason
     ? `${mode} - ${safeReason}`
     : `${mode} - ${explanation.action || result.scamType || pageType}`;
 
@@ -220,13 +239,14 @@ function render(result) {
   renderSignals(result);
   renderActions(result);
   renderAi(result);
+  renderFooterActions(result);
   renderProtectionStatus();
   loadAudit();
 }
 
 function renderFlags(flags) {
   if (!flags.length) {
-    showEmpty("flag-list", "No inline flags on this page.");
+    showEmpty("flag-list", "No risky interaction detected on this page.");
     return;
   }
   $("flag-list").replaceChildren(...flags.map((flag) => createResultRow({
@@ -239,18 +259,144 @@ function renderFlags(flags) {
   })));
 }
 
+function unavailableSafeCheck(signal) {
+  const source = String(signal.source || "");
+  const label = String(signal.label || "");
+  if (source === "Google Safe Browsing" && label === "Not configured") {
+    return {
+      title: "Live reputation lookup unavailable",
+      body: "This check is not enabled in your current version.",
+    };
+  }
+  if (source === "Personal blocklist" && label === "Not connected") {
+    return {
+      title: "Personal blocklist inactive",
+      body: "Sign in to use your custom blocked-site list.",
+    };
+  }
+  return null;
+}
+
+function externalSignalLooksNegative(signal) {
+  return Number(signal.score || signal.weight || 0) <= 0 && (signal.level || signal.risk) === "Low";
+}
+
+function renderSafeSignals(result) {
+  const externalSignals = result.externalSignals || [];
+  const unavailable = externalSignals.map(unavailableSafeCheck).filter(Boolean);
+  const rows = [
+    createSectionHeading("Checked"),
+    createResultRow({
+      rowClass: "signal-row calm",
+      icon: "OK",
+      title: "Page behavior scan",
+      body: "No suspicious forms, popups, permission prompts, or download triggers found.",
+    }),
+    createResultRow({
+      rowClass: "signal-row calm",
+      icon: "OK",
+      title: "Link/blocklist scan",
+      body: externalSignals.some((signal) => signal.source === "Known bad domains" && externalSignalLooksNegative(signal))
+        ? "No bundled blocklist match."
+        : "No bundled blocklist warning for this page.",
+    }),
+    createResultRow({
+      rowClass: "signal-row calm",
+      icon: "OK",
+      title: "Sensitive action scan",
+      body: "No password, payment, OTP, SSN, wallet, or banking field risk detected.",
+    }),
+  ];
+
+  if (result.trusted) {
+    rows.push(createResultRow({
+      rowClass: "signal-row calm",
+      icon: "OK",
+      title: "Trusted source",
+      body: "This site is included in ClariFi's trusted-site rules, so reputation lookup was not needed for the safe-page summary.",
+    }));
+  }
+
+  rows.push(
+    createSectionHeading("Still Monitoring"),
+    createResultRow({
+      rowClass: "signal-row calm",
+      icon: "...",
+      title: "Outbound links",
+      body: "ClariFi checks risky destinations when you hover or click.",
+    }),
+    createResultRow({
+      rowClass: "signal-row calm",
+      icon: "...",
+      title: "Page changes",
+      body: "New popups, forms, permission prompts, and download triggers are watched in the background.",
+    })
+  );
+
+  if (unavailable.length) {
+    rows.push(createSectionHeading("Unavailable Checks"));
+    unavailable.forEach((item) => {
+      rows.push(createResultRow({
+        rowClass: "signal-row muted",
+        icon: "-",
+        title: item.title,
+        body: item.body,
+      }));
+    });
+  }
+
+  $("signal-list").replaceChildren(...rows);
+}
+
+function displaySignal(signal, result) {
+  const source = String(signal.source || "");
+  const label = String(signal.label || "");
+  if (label === "DOM behavioral scan") {
+    return {
+      ...signal,
+      label: "Page behavior scan",
+      detail: signal.detail?.startsWith("0 inline")
+        ? "No obvious suspicious behavior found."
+        : signal.detail,
+    };
+  }
+  if (source === "Google Safe Browsing" && label === "Not configured") {
+    return {
+      ...signal,
+      label: "Live reputation lookup unavailable",
+      detail: "This check is not enabled in your current version.",
+    };
+  }
+  if (source === "Personal blocklist" && label === "Not connected") {
+    return {
+      ...signal,
+      label: "Personal blocklist inactive",
+      detail: "Sign in to use your custom blocked-site list.",
+    };
+  }
+  if (result?.trusted && label === "No reputation record") return null;
+  return signal;
+}
+
 function renderSignals(result) {
+  if ((result?.score || 0) < 25) {
+    renderSafeSignals(result);
+    return;
+  }
+
   const flags = result.flags || [];
   const signals = [
     {
       level: flags.some((flag) => flag.risk === "High") ? "High" : flags.length ? "Medium" : "Low",
-      label: "DOM behavioral scan",
-      detail: `${flags.length} inline pattern${flags.length !== 1 ? "s" : ""} found on this page.`,
+      label: "Page behavior scan",
+      detail: flags.length
+        ? `${flags.length} suspicious page signal${flags.length !== 1 ? "s" : ""} found.`
+        : "No obvious suspicious behavior found.",
     },
     ...(result.urlSignals || []),
     ...(result.textSignals || []),
     ...(result.externalSignals || []),
-  ];
+  ].map((signal) => displaySignal(signal, result)).filter(Boolean);
 
   $("signal-list").replaceChildren(...signals.map((signal) => createResultRow({
     rowClass: "signal-row",
@@ -334,9 +480,15 @@ function renderAi(result) {
 function buildActions(result) {
   if (!result || result.score < 25) {
     if (result?.interactionMode === "preclick_only") {
-      return [{ icon: "OK", title: "No page-level scam detected", body: "This passive page is checked link-by-link on hover and click. Text previews and snippets are not treated as scams." }];
+      return [
+        { icon: "OK", title: "No risky interaction detected", body: "This page appears passive. ClariFi did not find suspicious forms, downloads, payment prompts, permission requests, or risky outbound clicks." },
+        { icon: "i", title: "Why am I seeing this?", body: "ClariFi will continue monitoring page changes and checking outbound links before you open them." },
+      ];
     }
-    return [{ icon: "OK", title: "Continue normally", body: "No major click or sensitive-input risk found. ClariFi stays quiet until loss is possible." }];
+    return [
+      { icon: "OK", title: "Continue normally", body: "No suspicious links, forms, downloads, payment prompts, or permission requests were detected." },
+      { icon: "i", title: "Why am I seeing this?", body: "ClariFi stays quiet on safe pages and keeps watching for riskier interactions." },
+    ];
   }
   const actions = [];
   if (result.flags?.some((flag) => flag.type === "sensitive-form")) {
@@ -349,6 +501,12 @@ function buildActions(result) {
   if (explanation?.action) actions.unshift({ icon: "!", title: explanation.title, body: explanation.action });
   actions.push({ icon: "www", title: "Navigate directly", body: "If this claims to be from a brand you know, close this tab and go to the official site directly." });
   return actions;
+}
+
+function renderFooterActions(result) {
+  const safe = !result || (result.score || 0) < 25;
+  $("btn-block").hidden = safe;
+  $("btn-report").textContent = safe ? "Report issue" : "Report";
 }
 
 function loadResult(attempt = 0) {
