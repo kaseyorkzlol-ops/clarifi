@@ -99,7 +99,7 @@ export default function HomePage() {
       <section className="hero" id="top">
         <div className="heroCopy">
           <div className="heroMark">
-            <Image className="heroLogo" src="/clarifi-logo.png" alt="" width={66} height={66} priority />
+            <Image className="heroLogo" src="/clarifi-logo.svg" alt="" width={66} height={66} priority />
             <span>Early access interaction-risk shield</span>
           </div>
           <h1>ClariFi explains risky web interactions before you click, allow, download, or submit.</h1>
@@ -114,28 +114,17 @@ export default function HomePage() {
         </div>
 
         <div className="productDemo" aria-label="ClariFi warning shown before a risky action" data-clarifi-demo="true">
-          <div className="browserWindow">
-            <div className="browserBar"><span /><span /><span /><div>watch-video.example/verify</div></div>
-            <div className="fakePage">
-              <p className="tiny">Human verification</p>
-              <h2>Click Allow to prove you are not a robot</h2>
-              <p>Enable browser notifications to continue watching.</p>
-              <a className="fakeButton flaggedHigh" href="#checks">Allow and continue</a>
-              <div className="fakeGrid">
-                <div className="fakeCard flaggedHigh"><strong>What happened</strong><span>Notification permission is being used as a fake CAPTCHA.</span></div>
-                <div className="fakeCard flaggedHigh"><strong>What to do</strong><span>Do not click Allow. Real CAPTCHAs do not need notifications.</span></div>
-              </div>
-            </div>
+          <div className="demoFrame">
+            <Image
+              className="demoScreenshot"
+              src="/clarifi-demo-notification-trap.png"
+              alt="ClariFi warning overlay blocking a notification permission trap before the user clicks Allow."
+              width={1800}
+              height={699}
+              priority
+            />
           </div>
-
-          <aside className="popupCard">
-            <div className="popupTop"><strong>ClariFi</strong><span>Intervention</span></div>
-            <h3>Notification Permission Trap</h3>
-            <p className="popupMessage">This page ties browser permission to a fake human check. Real CAPTCHA checks do not require notifications.</p>
-            <div className="miniRow"><b>01</b><span>What: notification content gate</span></div>
-            <div className="miniRow"><b>02</b><span>Why: permission is unrelated to CAPTCHA</span></div>
-            <div className="miniRow"><b>03</b><span>Do: close the tab without clicking Allow</span></div>
-          </aside>
+          <p className="demoCaption">Real beta UI shown on a notification-permission trap. Screenshot is cropped to remove browser chrome and personal toolbar details.</p>
         </div>
       </section>
 
@@ -278,7 +267,7 @@ export default function HomePage() {
 function Header() {
   return (
     <header className="siteHeader">
-      <a className="brand" href="#top"><Image src="/clarifi-logo.png" alt="" width={28} height={28} />ClariFi</a>
+      <a className="brand" href="#top"><Image src="/clarifi-logo.svg" alt="" width={28} height={28} />ClariFi</a>
       <nav aria-label="Main navigation">
         <a href="#how-it-works">How it works</a>
         <a href="#checks">What it checks</a>
@@ -294,7 +283,7 @@ function Header() {
 function Footer() {
   return (
     <footer className="footer">
-      <a className="brand" href="#top"><Image src="/clarifi-logo.png" alt="" width={28} height={28} />ClariFi</a>
+      <a className="brand" href="#top"><Image src="/clarifi-logo.svg" alt="" width={28} height={28} />ClariFi</a>
       <span>A beta transparency agent for risky web interactions. Not guaranteed protection.</span>
     </footer>
   );
