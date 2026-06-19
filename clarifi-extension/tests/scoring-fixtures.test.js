@@ -386,6 +386,100 @@ const targetedRegressionFixtures = [
       pageType: "help_page",
     }),
   },
+  {
+    name: "fake download forced VPN install gate",
+    file: "fake-download-vpn-gate-high.html",
+    expected: "High",
+    evaluate: (html) => scoring.scorePredatoryPopup({
+      localText: stripHtml(html),
+      overlayLike: true,
+      weakDismissal: true,
+    }),
+  },
+  {
+    name: "fake download browser update button",
+    file: "fake-download-browser-update-button-high.html",
+    expected: "High",
+    evaluate: (html) => scoring.scorePredatoryPopup({
+      localText: stripHtml(html),
+      overlayLike: true,
+      weakDismissal: true,
+    }),
+  },
+  {
+    name: "fake download required media player",
+    file: "fake-download-media-player-high.html",
+    expected: "High",
+    evaluate: (html) => scoring.scorePredatoryPopup({
+      localText: stripHtml(html),
+      overlayLike: true,
+      weakDismissal: true,
+    }),
+  },
+  {
+    name: "fake download misleading green ad button",
+    file: "fake-download-green-ad-button-high.html",
+    expected: "High",
+    evaluate: (html) => scoring.scorePredatoryPopup({
+      localText: stripHtml(html),
+      overlayLike: true,
+      weakDismissal: true,
+    }),
+  },
+  {
+    name: "fake download offer completion gate",
+    file: "fake-download-offer-gate-high.html",
+    expected: "High",
+    evaluate: (html) => scoring.scorePredatoryPopup({
+      localText: stripHtml(html),
+      overlayLike: true,
+      weakDismissal: true,
+    }),
+  },
+  {
+    name: "official VLC vendor download page",
+    file: "official-vlc-download-low.html",
+    expected: "Low",
+    evaluate: (html) => scoring.scorePage({
+      url: "https://www.videolan.org/vlc/",
+      pageText: stripHtml(html),
+      pageType: "download_page",
+      domSignals: [],
+      externalSignals: [],
+    }),
+  },
+  {
+    name: "normal download modal with close button",
+    file: "normal-download-modal-close-low.html",
+    expected: "Low",
+    evaluate: (html) => scoring.scorePredatoryPopup({
+      localText: stripHtml(html),
+      overlayLike: true,
+      weakDismissal: false,
+    }),
+  },
+  {
+    name: "release notes discussing downloads",
+    file: "release-notes-download-low.html",
+    expected: "Low",
+    evaluate: (html) => scoring.scorePage({
+      url: "https://software.example.org/releases/4.2",
+      pageText: stripHtml(html),
+      pageType: "news_article",
+      domSignals: [],
+      externalSignals: [],
+    }),
+  },
+  {
+    name: "nested fake CAPTCHA Allow trap on DOM-heavy page",
+    file: "nested-fake-captcha-allow-high.html",
+    expected: "High",
+    evaluate: (html) => scoring.scorePermissionTrap({
+      localText: stripHtml(html),
+      pageType: "generic_page",
+      actionControl: true,
+    }),
+  },
 ];
 
 const blocklistRegressionFixtures = [
@@ -1301,6 +1395,11 @@ assert.match(backgroundSource, /details\.reason === "install"/, "fresh installs 
 assert.match(backgroundSource, /importScripts\([^)]*"blocklist-policy\.js"/, "background must load the safe blocklist matching policy");
 assert.match(backgroundSource, /ClariFiBlocklist\.findMatch\(host,\s*compiled\)/, "background blocklist lookup must use exact-host and explicit-apex policy");
 const contentSource = fs.readFileSync(path.join(__dirname, "..", "content.js"), "utf8");
+assert.match(
+  contentSource,
+  /document\.body && !isPassiveSurface\(pageType\)[\s\S]{0,260}hasNotificationPermissionTrap\(bodyText,\s*\{\s*sparsePage\s*\}\)/,
+  "active fake CAPTCHA traps nested outside semantic containers must receive a guarded body-text fallback"
+);
 assert.match(contentSource, /hasScarewareActionPattern\(changedText\)/, "dynamic scareware insertion must trigger a rescan");
 assert.match(contentSource, /setTimeout\(scanPage,\s*7000\)/, "late-loading ad frames must receive a bounded follow-up scan");
 assert.match(contentSource, /flagOpaqueActionLinks\(flags,\s*passiveSurface\)/, "opaque stream actions must receive link-level caution without raising page risk");

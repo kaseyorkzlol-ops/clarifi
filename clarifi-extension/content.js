@@ -520,9 +520,9 @@
         actionControl,
       })) candidates.add(el);
     });
-    if (sparsePage && document.body) {
-      const bodyText = evidenceText(document.body, 2000);
-      if (ClariFiScoring.hasNotificationPermissionTrap(bodyText, { sparsePage: true })) candidates.add(document.body);
+    if (document.body && !isPassiveSurface(pageType)) {
+      const bodyText = evidenceText(document.body, 4000);
+      if (ClariFiScoring.hasNotificationPermissionTrap(bodyText, { sparsePage })) candidates.add(document.body);
     }
     return [...candidates]
       .sort((a, b) => visibleText(a).length - visibleText(b).length)

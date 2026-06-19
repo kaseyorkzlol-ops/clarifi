@@ -118,6 +118,43 @@
     ],
   };
 
+  const FAKE_DOWNLOAD_EVIDENCE = {
+    rules: [
+      {
+        id: "forced-software-download",
+        pattern: /(?:download|install)(?: the)? (?:required )?(?:vpn|(?:browser )?extension|update|player|codec|browser update).{0,45}(?:continue|watch|open|access|secure|protect)|(?:download|install|update) (?:required|now).{0,35}(?:continue|secure|protect|seconds?)|(?:browser|video|player|chrome|opera|firefox|edge|safari) (?:for [a-z ]+ )?(?:is )?(?:out of date|outdated|obsolete|needs? an? update)|(?:outdated|vulnerable) (?:browser|version)/i,
+        severity: "High",
+        weight: 38,
+        label: "Forced software download",
+        detail: "The page makes installing software or an update a condition for continuing or staying safe.",
+      },
+      {
+        id: "required-media-player",
+        pattern: /\b(?:media|video)\s+player\s+(?:is\s+)?required\b.{0,100}\b(?:install|download)\b|\b(?:install|download)\s+(?:this\s+|the\s+|required\s+)?(?:media\s+|video\s+)?player\b.{0,60}\b(?:watch|stream|continue)\b/i,
+        severity: "High",
+        weight: 38,
+        label: "Required media player download",
+        detail: "The page requires installing a media player before video or streaming content can continue.",
+      },
+      {
+        id: "misleading-sponsored-download-button",
+        pattern: /\b(?:sponsored\s+)?advertisement\b.{0,180}\b(?:large\s+)?green\s+download\s+button\b.{0,120}\b(?:ignore|smaller\s+direct[- ]download|direct[- ]download\s+link)\b/i,
+        severity: "High",
+        weight: 38,
+        label: "Misleading advertisement download button",
+        detail: "A sponsored area directs the user to a prominent download button while obscuring the direct download link.",
+      },
+      {
+        id: "offer-completion-download-gate",
+        pattern: /\b(?:your\s+)?download\s+will\s+start\s+after\s+(?:completing|finishing)\s+(?:this|an?|the)\s+(?:offer|survey|task)\b/i,
+        severity: "High",
+        weight: 38,
+        label: "Offer-gated download",
+        detail: "The page makes completing an offer, survey, or task a condition for starting the download.",
+      },
+    ],
+  };
+
   const CORE_RISK_TYPES = new Set([
     "sensitive-form",
     "sensitive-data",
@@ -275,6 +312,11 @@
 
   function hasNotificationPermissionTrap(text, context = {}) {
     return Boolean(matchNotificationPermissionEvidence(text, context));
+  }
+
+  function matchFakeDownloadEvidence(text) {
+    const normalized = String(text || "").toLowerCase().replace(/\s+/g, " ");
+    return FAKE_DOWNLOAD_EVIDENCE.rules.find((rule) => rule.pattern.test(normalized)) || null;
   }
 
   function shouldEvaluatePermissionTrap({
@@ -565,13 +607,23 @@
       [/refund pending|payment failed|billing update|card update|shipping fee|delivery failed|pay (a )?fee/i, "payment-pressure", "Payment or delivery fee pressure", "The page asks for billing, refund, card, or shipping-fee action.", 24],
       [/gift card|wire transfer|zelle|cash app|venmo|bitcoin|crypto|wallet|seed phrase|recovery phrase/i, "irreversible-payment", "Irreversible payment request", "The page asks for gift cards, wire transfer, crypto, wallet, seed phrase, or peer-to-peer payment.", 32],
       [/password|passcode|one[-\s]?time code|otp|security code|social security|\bssn\b|card number|\bcvv\b|routing number/i, "sensitive-data", "Sensitive data request", "The page requests credentials, security codes, identity data, or payment details.", 28],
-      [/(?:download|install)(?: the)? (?:required )?(?:vpn|(?:browser )?extension|update|player|codec|browser update).{0,45}(?:continue|watch|open|access|secure|protect)|(?:download|install|update) (?:required|now).{0,35}(?:continue|secure|protect|seconds?)|(?:browser|video|player|chrome|opera|firefox|edge|safari) (?:for [a-z ]+ )?(?:is )?(?:out of date|outdated|obsolete|needs? an? update)|(?:outdated|vulnerable) (?:browser|version)/i, "forced-download-ad", "Forced software download", "The page makes installing software or an update a condition for continuing or staying safe.", 38],
       [/(?:virus|malware) detected|(?:device|computer|browser) infected|infected with (?:a )?(?:virus|viruses|malware)|under (?:a )?(?:virus|malware|security) threat|compromised websites?|browser locked|security scan required|(?:microsoft|apple|chrome|mcafee|norton) (?:security|support|warning)/i, "scareware-popup", "Scareware security claim", "The popup imitates a security warning to push a scan, download, support call, or other action.", 38],
     ];
 
     checks.forEach(([rx, type, label, detail, weight]) => {
       if (rx.test(text)) signals.push(makeSignal(type, weight >= 28 ? "High" : "Medium", weight, label, detail, { source: "Page text", category: type }));
     });
+    const fakeDownloadEvidence = matchFakeDownloadEvidence(text);
+    if (fakeDownloadEvidence) {
+      signals.push(makeSignal(
+        "forced-download-ad",
+        fakeDownloadEvidence.severity,
+        fakeDownloadEvidence.weight,
+        fakeDownloadEvidence.label,
+        fakeDownloadEvidence.detail,
+        { source: "Page text", category: "forced-download-ad" }
+      ));
+    }
     const notificationEvidence = matchNotificationPermissionEvidence(text, context);
     if (notificationEvidence) {
       signals.push(makeSignal(
@@ -613,7 +665,8 @@
     const hasPhone = /(?:\+?1[-.\s]?)?\(?\d{3}\)?[-.\s]\d{3}[-.\s]\d{4}/.test(text);
     const hasRemoteAccess = /remote access|remote desktop|anydesk|teamviewer|screen share|give us access|support session/i.test(text);
     const hasPaymentPressure = /gift card|wire transfer|bank transfer|crypto|bitcoin|payment app|zelle|cash app|venmo|refund fee/i.test(text);
-    const hasForcedAction = /download the vpn|download now|required download|update now|download .{0,28}(?:update|player|vpn|extension).{0,32}(?:continue|protect|secure)|install .{0,24}(?:extension|update|player|vpn)|run (?:a )?(?:quick|security|virus|malware) scan|scan (?:now|your (?:device|computer|pc))|remove (?:the )?(?:virus|malware)|clean (?:now|your (?:device|computer|pc))|call (?:now|support)|click allow|enable notifications|continue to (?:watch|browse|download|open)|unlock content/i.test(text);
+    const hasForcedAction = signals.some((signal) => signal.type === "forced-download-ad") ||
+      /download the vpn|download now|required download|update now|download .{0,28}(?:update|player|vpn|extension).{0,32}(?:continue|protect|secure)|install .{0,24}(?:extension|update|player|vpn)|run (?:a )?(?:quick|security|virus|malware) scan|scan (?:now|your (?:device|computer|pc))|remove (?:the )?(?:virus|malware)|clean (?:now|your (?:device|computer|pc))|call (?:now|support)|click allow|enable notifications|continue to (?:watch|browse|download|open)|unlock content/i.test(text);
     const hasSecurityClaim = /virus|viruses|malware|infected|under (?:a )?(?:virus|malware|security) threat|compromised websites?|security (?:warning|alert|scan|issue|vulnerability)|safety warning|browser locked|not private|unsafe|vpn|out of date|outdated|known vulnerabilities?/i.test(text);
 
     if (overlayLike && (hasSecurityClaim || hasForcedAction)) {
