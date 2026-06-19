@@ -142,11 +142,12 @@ body {
 }
 
 .risk-evidence {
-  display: inline-block;
+  display: block;
   margin-bottom: 5px;
   color: var(--text2);
   font-size: 10px;
   font-weight: 700;
+  line-height: 1.35;
 }
 
 .risk-evidence[hidden] { display: none; }

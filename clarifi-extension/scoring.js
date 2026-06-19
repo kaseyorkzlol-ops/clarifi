@@ -134,7 +134,7 @@
     [/refund pending|payment failed|billing update|card update|shipping fee|delivery failed|pay (a )?fee/i, "payment-pressure", "Payment or delivery fee pressure", "The page asks for billing, refund, card, or shipping-fee action.", 24],
     [/gift card|wire transfer|zelle|cash app|venmo|bitcoin|crypto|wallet|seed phrase|recovery phrase/i, "irreversible-payment", "Irreversible payment request", "The page asks for gift cards, wire transfer, crypto, wallet, seed phrase, or peer-to-peer payment.", 32],
     [/password|passcode|one[-\s]?time code|otp|security code|social security|\bssn\b|card number|\bcvv\b|routing number/i, "sensitive-data", "Sensitive data request", "The page requests credentials, security codes, identity data, or payment details.", 28],
-    [/(?:virus|malware) detected|(?:device|computer|browser) infected|infected with (?:a )?(?:virus|viruses|malware)|under (?:a )?(?:virus|malware|security) threat|compromised websites?|browser locked|security scan required|(?:microsoft|apple|chrome|mcafee|norton) (?:security|support|warning)/i, "scareware-popup", "Scareware security claim", "The popup imitates a security warning to push a scan, download, support call, or other action.", 38],
+    [/(?:virus|malware) detected|(?:device|computer|browser) infected|infected with (?:a )?(?:virus|viruses|malware)|under (?:a )?(?:virus|malware|security) threat|compromised websites?|browser locked|security scan required|(?:microsoft|apple|chrome|mcafee|norton) (?:security|support|warning)/i, "scareware-popup", "Fake virus alert - pressure to call a phone number or install remote access software", "The popup imitates a security warning to push a scan, download, support call, or other action.", 38],
   ];
 
   const PREDATORY_POPUP_PATTERNS = {
@@ -208,7 +208,7 @@
         maxDistance: 90,
         severity: "High",
         weight: 38,
-        label: "Notification permission trap",
+        label: "Fake verification - asks you to enable notifications to prove you are human",
         detail: "The page ties the browser Allow/notification permission to a fake CAPTCHA, human check, or content-access requirement.",
       },
       {
@@ -218,7 +218,7 @@
         maxDistance: 90,
         severity: "High",
         weight: 38,
-        label: "Notification permission trap",
+        label: "Fake verification - asks you to enable notifications to prove you are human",
         detail: "The page ties the browser Allow/notification permission to a fake CAPTCHA, human check, or content-access requirement.",
       },
       {
@@ -229,7 +229,7 @@
         rejectWhen: "benignNotificationContinuation",
         severity: "High",
         weight: 38,
-        label: "Notification permission trap",
+        label: "Fake verification - asks you to enable notifications to prove you are human",
         detail: "The page ties the browser Allow/notification permission to a fake CAPTCHA, human check, or content-access requirement.",
       },
     ],
@@ -242,7 +242,7 @@
         pattern: /(?:download|install)(?: the)? (?:required )?(?:vpn|(?:browser )?extension|update|player|codec|browser update).{0,45}(?:continue|watch|open|access|secure|protect)|(?:download|install|update) (?:required|now).{0,35}(?:continue|secure|protect|seconds?)|(?:browser|video|player|chrome|opera|firefox|edge|safari) (?:for [a-z ]+ )?(?:is )?(?:out of date|outdated|obsolete|needs? an? update)|(?:outdated|vulnerable) (?:browser|version)/i,
         severity: "High",
         weight: 38,
-        label: "Forced software download",
+        label: "Forced download gate - requires installing software to continue",
         detail: "The page makes installing software or an update a condition for continuing or staying safe.",
       },
       {
@@ -250,7 +250,7 @@
         pattern: /\b(?:media|video)\s+player\s+(?:is\s+)?required\b.{0,100}\b(?:install|download)\b|\b(?:install|download)\s+(?:this\s+|the\s+|required\s+)?(?:media\s+|video\s+)?player\b.{0,60}\b(?:watch|stream|continue)\b/i,
         severity: "High",
         weight: 38,
-        label: "Required media player download",
+        label: "Forced download gate - requires installing software to continue",
         detail: "The page requires installing a media player before video or streaming content can continue.",
       },
       {
@@ -258,7 +258,7 @@
         pattern: /\b(?:sponsored\s+)?advertisement\b.{0,180}\b(?:large\s+)?green\s+download\s+button\b.{0,120}\b(?:ignore|smaller\s+direct[- ]download|direct[- ]download\s+link)\b/i,
         severity: "High",
         weight: 38,
-        label: "Misleading advertisement download button",
+        label: "Forced download gate - requires installing software to continue",
         detail: "A sponsored area directs the user to a prominent download button while obscuring the direct download link.",
       },
       {
@@ -266,7 +266,7 @@
         pattern: /\b(?:your\s+)?download\s+will\s+start\s+after\s+(?:completing|finishing)\s+(?:this|an?|the)\s+(?:offer|survey|task)\b/i,
         severity: "High",
         weight: 38,
-        label: "Offer-gated download",
+        label: "Forced download gate - requires installing software to continue",
         detail: "The page makes completing an offer, survey, or task a condition for starting the download.",
       },
     ],
@@ -791,8 +791,8 @@
         { source: "DOM overlay scan", category: "popup-structure", independent: false }
       ));
     }
-    if (hasPhone) signals.push(makeSignal("support-phone", "High", 35, "Security warning includes a phone number", "Legitimate browser security warnings do not require calling a phone number.", { source: "Popup behavior", category: "support-action" }));
-    if (hasRemoteAccess) signals.push(makeSignal("remote-access", "High", 30, "Remote-access request", "The popup asks the user to install or start remote-access software.", { source: "Popup behavior", category: "support-action" }));
+    if (hasPhone) signals.push(makeSignal("support-phone", "High", 35, "Fake virus alert - pressure to call a phone number or install remote access software", "Legitimate browser security warnings do not require calling a phone number.", { source: "Popup behavior", category: "support-action" }));
+    if (hasRemoteAccess) signals.push(makeSignal("remote-access", "High", 30, "Fake virus alert - pressure to call a phone number or install remote access software", "The popup asks the user to install or start remote-access software.", { source: "Popup behavior", category: "support-action" }));
     if (hasPaymentPressure) signals.push(makeSignal("popup-payment", "High", 35, "Irreversible payment pressure", "The popup connects a security or refund claim to an irreversible payment method.", { source: "Popup behavior", category: "payment" }));
     if (hasForcedAction) signals.push(makeSignal("forced-popup-action", "Low", 4, "Forced-action language", "The popup pressures the user to act. This only supports a warning when a core risky action is also present.", { source: "Popup behavior", category: "context", independent: false }));
     if (weakDismissal) signals.push(makeSignal("weak-dismissal", "Low", 0, "Weak dismissal", "The popup is difficult to dismiss. This is informational and does not determine risk.", { source: "Popup behavior", category: "context", independent: false }));
