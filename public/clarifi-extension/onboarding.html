@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ClariFi protection status</title>
+  <link rel="stylesheet" href="onboarding.css">
+</head>
+<body>
+  <main>
+    <header>
+      <img class="mark" src="icons/icon128.png" alt="" width="38" height="38">
+      <div>
+        <p class="eyebrow">ClariFi private beta</p>
+        <h1>Protection status</h1>
+      </div>
+    </header>
+
+    <p class="intro">ClariFi is active now. It focuses on risky clicks, forms, downloads, and permission requests rather than scanning every word on every page.</p>
+
+    <section aria-label="Protection layers">
+      <article>
+        <span class="status active">Active</span>
+        <h2>Interaction-risk engine</h2>
+        <p>Checks suspicious destinations, sensitive forms, fake permission gates, and scareware locally.</p>
+      </article>
+      <article>
+        <span class="status active">Active</span>
+        <h2>Bundled exact-host blocklist</h2>
+        <p>Uses a cached local threat list to detect known-bad exact host matches without exposing the list to webpages.</p>
+      </article>
+      <article>
+        <span class="status active">Active</span>
+        <h2>Quiet browsing policy</h2>
+        <p>Normal login, school, job, scholarship, application, billing, account, and security pages stay quiet unless concrete scam evidence appears.</p>
+      </article>
+    </section>
+
+    <p class="note">Beta software can miss scams or flag safe actions. Verify important payments, logins, and downloads independently.</p>
+    <p class="note"><a href="beta-privacy.html" target="_blank" rel="noopener">Read beta limitations and privacy details</a></p>
+    <button id="close-page" type="button">Continue browsing</button>
+  </main>
+  <script src="onboarding.js"></script>
+</body>
+</html>

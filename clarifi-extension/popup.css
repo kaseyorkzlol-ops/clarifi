@@ -330,15 +330,6 @@ body {
   line-height: 1.5;
 }
 
-.ai-card strong {
-  display: block;
-  color: var(--text);
-  font-size: 12px;
-  margin-bottom: 5px;
-}
-
-.ai-recommendation { margin-top: 8px; }
-
 .setting-toggle {
   display: flex;
   justify-content: space-between;
@@ -348,17 +339,7 @@ body {
   border-bottom: 1px solid var(--border);
 }
 
-.plan-status {
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  background: var(--bg2);
-  color: var(--text2);
-  padding: 9px 10px;
-  font-size: 12px;
-  font-weight: 700;
-}
-
-.setting-toggle strong, .setting-field span {
+.setting-toggle strong {
   display: block;
   color: var(--text);
   font-size: 12px;
@@ -379,24 +360,25 @@ body {
   flex-shrink: 0;
 }
 
-.setting-field {
-  display: block;
-  padding: 10px 0 0;
-}
-
-.setting-field input {
-  width: 100%;
-  margin-top: 6px;
+.protection-layers {
+  display: grid;
+  gap: 5px;
+  margin: 10px 0;
+  padding: 10px;
   border: 1px solid var(--border);
   border-radius: var(--radius);
-  background: var(--bg3);
-  color: var(--text);
-  padding: 8px 9px;
-  font-size: 12px;
-  outline: none;
+  background: rgba(79,195,247,.06);
 }
 
-.setting-field input:focus { border-color: rgba(79,195,247,.45); }
+.protection-layers strong {
+  color: var(--text);
+  font-size: 12px;
+}
+
+.protection-layers span {
+  color: var(--text2);
+  font-size: 11px;
+}
 
 .beta-privacy-link {
   display: block;

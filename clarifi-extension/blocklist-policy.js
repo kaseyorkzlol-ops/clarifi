@@ -80,6 +80,7 @@
 
   const PROTECTED_APEX_HOSTS = new Set([
     "amazonaws.com",
+    "appspot.com",
     "azurewebsites.net",
     "blogspot.com",
     "cloudfront.net",
@@ -130,16 +131,22 @@
     return PROTECTED_APEX_HOSTS.has(host);
   }
 
+  function entryHostname(entry, propertyName) {
+    if (typeof entry === "string") return entry;
+    if (!entry || typeof entry !== "object") return "";
+    return entry[propertyName] || entry.host || entry.domain || entry.value || "";
+  }
+
   function compileBlocklist(data = {}) {
     const extraProtectedRoots = Array.isArray(data.protectedRoots) ? data.protectedRoots : [];
     const exactHosts = new Set(
       (Array.isArray(data.exactHosts) ? data.exactHosts : [])
-        .map(normalizeHostname)
-        .filter((host) => host && !isProtectedHost(host, extraProtectedRoots))
+        .map((entry) => normalizeHostname(entryHostname(entry, "host")))
+        .filter(Boolean)
     );
     const apexDomains = new Set(
       (Array.isArray(data.apexDomains) ? data.apexDomains : [])
-        .map(normalizeHostname)
+        .map((entry) => normalizeHostname(entryHostname(entry, "domain")))
         .filter((host) => host && !isProtectedHost(host, extraProtectedRoots))
     );
     const quarantinedLegacyHosts = new Set(
@@ -168,8 +175,9 @@
 
   function findMatch(value, compiled) {
     const host = normalizeHostname(value);
-    if (!host || !compiled || isProtectedHost(host, compiled.protectedRoots)) return null;
+    if (!host || !compiled) return null;
     if (compiled.exactHosts?.has(host)) return { match: host, scope: "exact-host" };
+    if (isProtectedHost(host, compiled.protectedRoots)) return null;
 
     const labels = host.split(".");
     const apexMatch = labels

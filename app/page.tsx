@@ -1,6 +1,6 @@
 import Image from "next/image";
 
-const testerBuildUrl = "/tester";
+const chromeWebStoreUrl = process.env.NEXT_PUBLIC_CHROME_WEB_STORE_URL || "/clarifi-extension.zip";
 
 const problemExamples = [
   "Fake CAPTCHA pages asking for notification permission",
@@ -38,6 +38,34 @@ const checks = [
   "Brand and destination mismatch"
 ];
 
+const demoScreenshots = [
+  {
+    src: "/cws-screenshots/clarifi-cws-01-calm-safe-browsing-1280x800.png",
+    title: "Calm browsing stays quiet",
+    body: "A normal fictional marketplace page with no risky permission, payment, or download pressure."
+  },
+  {
+    src: "/cws-screenshots/clarifi-cws-02-suspicious-login-warning-1280x800.png",
+    title: "Suspicious login warning",
+    body: "A credential form with account-pressure language and a mismatched collection endpoint."
+  },
+  {
+    src: "/cws-screenshots/clarifi-cws-03-download-scareware-warning-1280x800.png",
+    title: "Scareware download warning",
+    body: "A fake browser update page pushing a required download."
+  },
+  {
+    src: "/cws-screenshots/clarifi-cws-04-explainability-payment-warning-1280x800.png",
+    title: "Payment warning with reasons",
+    body: "A sensitive payment form where ClariFi explains the concrete risk signals."
+  },
+  {
+    src: "/cws-screenshots/clarifi-cws-05-fake-captcha-notification-trap-1280x800.png",
+    title: "Fake CAPTCHA notification trap",
+    body: "A page falsely tying notification permission to human verification."
+  }
+];
+
 const privacyPromises = [
   "No passwords collected",
   "No payment details collected",
@@ -51,14 +79,14 @@ const privacyPromises = [
 
 const benchmarks = [
   {
-    value: "176",
+    value: "124",
     title: "Curated scoring fixtures passing",
-    body: "Local safety checks cover risky patterns and benign counterexamples for fake CAPTCHAs, fake downloads, scareware, suspicious links, and sensitive forms."
+    body: "Local safety checks cover common risky and low-risk browsing patterns."
   },
   {
-    value: "0.1.27",
-    title: "Current beta package",
-    body: "The public download is the cleaned Chrome Web Store-ready ZIP with runtime assets only."
+    value: "Quiet",
+    title: "Passive pages stay quiet",
+    body: "Normal pages and scam discussions remain Low unless a risky action becomes relevant."
   },
   {
     value: "Flagged",
@@ -107,24 +135,23 @@ export default function HomePage() {
             Built for students, families, and everyday internet users, ClariFi explains manipulative permission prompts, fake downloads, scareware popups, suspicious links, and sensitive forms. It is not a full antivirus.
           </p>
           <div className="heroActions">
-            <a className="primaryBtn" href={testerBuildUrl}>Join Private Beta</a>
+            <a className="primaryBtn" href={chromeWebStoreUrl}>Install ClariFi</a>
             <a className="secondaryBtn" href="#benchmarks">View Benchmarks</a>
           </div>
           <p className="betaNote">Currently in beta. ClariFi may miss scams or flag safe pages.</p>
         </div>
 
         <div className="productDemo" aria-label="ClariFi warning shown before a risky action" data-clarifi-demo="true">
-          <div className="demoFrame">
+          <figure className="heroScreenshot">
             <Image
-              className="demoScreenshot"
-              src="/clarifi-demo-notification-trap.png"
-              alt="ClariFi warning overlay blocking a notification permission trap before the user clicks Allow."
-              width={1800}
-              height={699}
+              src="/cws-screenshots/clarifi-cws-05-fake-captcha-notification-trap-1280x800.png"
+              alt="ClariFi warning on a fake CAPTCHA notification permission trap demo"
+              width={1280}
+              height={800}
               priority
             />
-          </div>
-          <p className="demoCaption">Real beta UI shown on a notification-permission trap. Screenshot is cropped to remove browser chrome and personal toolbar details.</p>
+            <figcaption>Real extension warning from a local, fictional demo page.</figcaption>
+          </figure>
         </div>
       </section>
 
@@ -165,6 +192,25 @@ export default function HomePage() {
             <article className="checkCard" key={check}>
               <span>{String(index + 1).padStart(2, "0")}</span>
               <h3>{check}</h3>
+            </article>
+          ))}
+        </div>
+      </section>
+
+      <section className="band" id="screenshots">
+        <div className="sectionHead wideHead">
+          <p className="eyebrow">Demo screenshots</p>
+          <h2>Real ClariFi warnings on safe fictional pages.</h2>
+          <p>These screenshots use local demo pages and fictional brands so reviewers can see the actual warning experience without visiting live scam sites.</p>
+        </div>
+        <div className="screenshotGrid">
+          {demoScreenshots.map((shot) => (
+            <article className="screenshotCard" key={shot.src}>
+              <Image src={shot.src} alt={shot.title} width={1280} height={800} />
+              <div>
+                <h3>{shot.title}</h3>
+                <p>{shot.body}</p>
+              </div>
             </article>
           ))}
         </div>
@@ -230,18 +276,18 @@ export default function HomePage() {
             <h3>Tested in the real world before the rebrand.</h3>
             <p>Pre-rebrand usage data, separate from the curated safety checks above.</p>
           </div>
-          <div className="tractionStat"><strong>1,000+</strong><span>pages scanned</span></div>
+          <div className="tractionStat"><strong>5,000+</strong><span>pages analyzed during testing</span></div>
           <div className="tractionStat"><strong>300+</strong><span>users</span></div>
         </aside>
       </section>
 
       <section className="betaBand" id="beta">
         <div>
-          <p className="eyebrow lightEyebrow">Private beta</p>
+          <p className="eyebrow lightEyebrow">Beta release</p>
           <h2>Help make the warnings clearer.</h2>
-          <p>ClariFi is currently in private beta. It may miss scams or flag safe pages. Feedback helps improve warning quality.</p>
+          <p>ClariFi is currently in beta. It may miss scams or flag safe pages. Feedback helps improve warning quality.</p>
         </div>
-        <a className="lightBtn" href={testerBuildUrl}>Join Private Beta</a>
+        <a className="lightBtn" href={chromeWebStoreUrl}>Install ClariFi</a>
       </section>
 
       <section className="band" id="faq">
@@ -267,15 +313,17 @@ export default function HomePage() {
 function Header() {
   return (
     <header className="siteHeader">
-      <a className="brand" href="#top"><Image src="/clarifi-logo.svg" alt="" width={28} height={28} />ClariFi</a>
+      <a className="brand" href="#top"><Image className="brandLogo" src="/clarifi-logo.svg" alt="" width={28} height={28} />ClariFi</a>
       <nav aria-label="Main navigation">
         <a href="#how-it-works">How it works</a>
         <a href="#checks">What it checks</a>
+        <a href="#screenshots">Screenshots</a>
         <a href="#benchmarks">Benchmarks</a>
-        <a href="#privacy">Privacy</a>
+        <a href="/privacy">Privacy</a>
+        <a href="/support">Support</a>
         <a href="#beta">Beta</a>
       </nav>
-      <a className="navCta" href={testerBuildUrl}>Join Beta</a>
+      <a className="navCta" href={chromeWebStoreUrl}>Install ClariFi</a>
     </header>
   );
 }
@@ -283,8 +331,14 @@ function Header() {
 function Footer() {
   return (
     <footer className="footer">
-      <a className="brand" href="#top"><Image src="/clarifi-logo.svg" alt="" width={28} height={28} />ClariFi</a>
-      <span>A beta transparency agent for risky web interactions. Not guaranteed protection.</span>
+      <a className="brand" href="#top"><Image className="brandLogo" src="/clarifi-logo.svg" alt="" width={28} height={28} />ClariFi</a>
+      <nav aria-label="Footer navigation">
+        <a href="/privacy">Privacy</a>
+        <a href="/support">Support</a>
+        <a href="mailto:kasechang1@gmail.com">Contact</a>
+        <a href={chromeWebStoreUrl}>Chrome Web Store</a>
+      </nav>
+      <span>© 2026 ClariFi</span>
     </footer>
   );
 }

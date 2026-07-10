@@ -7,9 +7,8 @@
     "build": "next build",
     "start": "next start",
     "lint": "next lint",
-    "test:scoring": "node clarifi-extension/tests/scoring-fixtures.test.js",
-    "package:extension": "powershell -ExecutionPolicy Bypass -File scripts/package-extension.ps1",
-    "update-blocklist": "node scripts/update-blocklist.mjs"
+    "test": "node tests/quiet-hotfix.test.js",
+    "package:extension": "powershell -ExecutionPolicy Bypass -File scripts/package-extension.ps1"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.45.4",
@@ -18,7 +17,7 @@
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
     "stripe": "^17.2.1",
-    "tldts": "^7.4.2"
+    "tldts": "^7.4.4"
   },
   "devDependencies": {
     "@types/node": "^20.16.11",

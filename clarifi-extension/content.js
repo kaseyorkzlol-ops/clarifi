@@ -2,6 +2,8 @@
 
 (function () {
   const IS_TOP_FRAME = window === window.top;
+  const DOWNLOAD_FILE_EXT_PATTERN = /\.(?:exe|msi|dmg|pkg|apk|crx|zip)(?:$|[?#])/i;
+
   const SENSITIVE_FORM_FIELDS = [
     /social\s*security/i,
     /\bssn\b/i,
@@ -17,13 +19,10 @@
     /mother'?s\s+maiden/i,
   ];
 
-  let lastHoverUrl = "";
-  let lastHoverResult = null;
   let muted = false;
   let scanTimer = null;
   let scanIdleHandle = null;
   let scanIdleFallbackTimer = false;
-  let hoverTimer = null;
   let scanGeneration = 0;
   let lastUrl = location.href;
   let computedStyleCache = new WeakMap();
@@ -31,6 +30,7 @@
   const approvedInputs = new WeakSet();
   const approvedForms = new WeakSet();
   const approvedLinks = new WeakSet();
+  const approvedControls = new WeakSet();
   const pendingLinks = new WeakSet();
   const frameRiskBuffer = new Map();
   let activePageIntervention = null;
@@ -38,6 +38,17 @@
   let promptedInterventionKey = "";
   let quietMode = true;
   let lowRiskSuppressedOnSite = false;
+  const CLARIFI_OWNER_ATTR = "data-clarifi-owner";
+  // TODO: Move warning UI into Shadow DOM when the UI layer is refactored.
+  const CLARIFI_UI_TOKEN = (() => {
+    try {
+      const bytes = new Uint32Array(4);
+      crypto.getRandomValues(bytes);
+      return [...bytes].map((part) => part.toString(36)).join("-");
+    } catch (_) {
+      return `clarifi-${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
+    }
+  })();
   const PREFERENCE_KEYS = {
     quietMode: "clarifiQuietMode",
     suppressedSites: "clarifiLowRiskSuppressedSites",
@@ -48,9 +59,10 @@
   let snoozeStateHost = "";
 
   function ensureStyles() {
-    if (document.getElementById("clarifi-styles")) return;
+    if (getOwnedElementById("clarifi-styles")) return;
     const style = document.createElement("style");
     style.id = "clarifi-styles";
+    markClariFiOwned(style);
     style.textContent = `
       .clarifi-flagged {
         outline: 2px solid transparent;
@@ -91,7 +103,7 @@
       .clarifi-risk-low::after { background:#188038; content:"Note"; }
       .clarifi-muted { outline-color: transparent !important; background: transparent !important; }
       .clarifi-muted::after { display:none; }
-      #clarifi-tooltip, #clarifi-link-preview {
+      #clarifi-tooltip {
         position: fixed;
         z-index: 2147483647;
         max-width: 340px;
@@ -106,15 +118,8 @@
         transform: translateY(4px);
         transition: opacity .15s, transform .15s;
       }
-      #clarifi-tooltip.visible, #clarifi-link-preview.visible { opacity: 1; transform: translateY(0); }
-      #clarifi-link-preview.clarifi-preview-medium {
-        border: 1px solid rgba(255,167,38,.42);
-      }
-      #clarifi-link-preview.clarifi-preview-high {
-        border: 2px solid rgba(239,83,80,.78);
-        box-shadow: 0 10px 38px rgba(217,48,37,.3);
-      }
-      #clarifi-tooltip strong, #clarifi-link-preview strong {
+      #clarifi-tooltip.visible { opacity: 1; transform: translateY(0); }
+      #clarifi-tooltip strong {
         display:block;
         margin-bottom:4px;
         color:#4fc3f7;
@@ -122,7 +127,7 @@
         text-transform:uppercase;
         letter-spacing:0;
       }
-      #clarifi-link-preview .clarifi-preview-url {
+      .clarifi-preview-url {
         color: #9ea3b8;
         display: block;
         max-width: 312px;
@@ -295,12 +300,11 @@
 
   function clearPassiveArtifacts() {
     clearFlags();
-    document.getElementById("clarifi-tooltip")?.classList.remove("visible");
-    document.getElementById("clarifi-link-preview")?.classList.remove("visible");
-    document.getElementById("clarifi-shield")?.classList.remove("visible");
-    document.getElementById("clarifi-page-warning")?.remove();
-    document.getElementById("clarifi-link-sticky")?.remove();
-    document.getElementById("clarifi-danger-frame")?.remove();
+    getOwnedElementById("clarifi-tooltip")?.classList.remove("visible");
+    getOwnedElementById("clarifi-shield")?.classList.remove("visible");
+    getOwnedElementById("clarifi-page-warning")?.remove();
+    getOwnedElementById("clarifi-link-sticky")?.remove();
+    getOwnedElementById("clarifi-danger-frame")?.remove();
     activePageIntervention = null;
     pageInterventionBypassed = false;
     promptedInterventionKey = "";
@@ -308,28 +312,56 @@
   }
 
   function visibleText(node) {
-    return (node?.textContent || node?.value || "").trim().replace(/\s+/g, " ");
+    if (!node) return "";
+    if (node.matches?.("input,textarea,select,option")) return "";
+    let textSource = node.textContent || "";
+    if (node.querySelector?.("input,textarea,select,option")) {
+      const clone = node.cloneNode(true);
+      // Privacy guard: ordinary evidence may describe field labels/placeholders,
+      // but it must never include user-entered or preset form control values.
+      clone.querySelectorAll("input,textarea,select,option").forEach((element) => element.remove());
+      textSource = clone.textContent || "";
+    }
+    return String(textSource).trim().replace(/\s+/g, " ");
   }
 
   function isClariFiUiElement(node) {
-    return Boolean(node?.closest?.(
-      "#clarifi-shield,#clarifi-page-warning,#clarifi-link-sticky,#clarifi-tooltip,#clarifi-link-preview,#clarifi-danger-frame,[class^='clarifi-'],[class*=' clarifi-']"
-    ));
+    return Boolean(node?.closest?.(ownedSelector()));
   }
 
   function isDemoOrExampleElement(node) {
+    if (!isTrustedClariFiDemoOrigin()) return false;
     return Boolean(node?.closest?.("[data-clarifi-demo='true'],[data-clarifi-example='true']"));
+  }
+
+  function ownedSelector() {
+    return `[${CLARIFI_OWNER_ATTR}="${CSS.escape(CLARIFI_UI_TOKEN)}"]`;
+  }
+
+  function markClariFiOwned(node) {
+    node?.setAttribute?.(CLARIFI_OWNER_ATTR, CLARIFI_UI_TOKEN);
+    return node;
+  }
+
+  function getOwnedElementById(id) {
+    return [...document.querySelectorAll(`#${CSS.escape(id)}`)].find((node) => node.getAttribute(CLARIFI_OWNER_ATTR) === CLARIFI_UI_TOKEN) || null;
+  }
+
+  function isTrustedClariFiDemoOrigin() {
+    const host = currentHost();
+    return host === "clarifihq.com" || host.endsWith(".clarifihq.com") || host === "localhost" || host === "127.0.0.1";
   }
 
   function evidenceText(node, maxLength = 1600) {
     if (!node || isClariFiUiElement(node) || isDemoOrExampleElement(node)) return "";
-    if (!node.querySelector?.("[data-clarifi-demo='true'],[data-clarifi-example='true'],#clarifi-shield,#clarifi-page-warning,#clarifi-link-sticky,#clarifi-tooltip,#clarifi-link-preview,#clarifi-danger-frame")) {
+    const skipSelector = isTrustedClariFiDemoOrigin()
+      ? `${ownedSelector()},[data-clarifi-demo='true'],[data-clarifi-example='true']`
+      : ownedSelector();
+    if (!node.querySelector?.(skipSelector)) {
       return visibleText(node).slice(0, maxLength);
     }
     const clone = node.cloneNode(true);
-    clone.querySelectorAll(
-      "[data-clarifi-demo='true'],[data-clarifi-example='true'],#clarifi-shield,#clarifi-page-warning,#clarifi-link-sticky,#clarifi-tooltip,#clarifi-link-preview,#clarifi-danger-frame"
-    ).forEach((element) => element.remove());
+    clone.querySelectorAll(skipSelector).forEach((element) => element.remove());
     return visibleText(clone).slice(0, maxLength);
   }
 
@@ -355,7 +387,7 @@
     if (!node || isClariFiUiElement(node) || isDemoOrExampleElement(node)) return "";
     const pieces = [evidenceText(node, maxLength)];
     const descendants = node.querySelectorAll
-      ? [...node.querySelectorAll("img,svg,canvas,video,source,[aria-label],[title],[role='img'],button,[role='button'],input")]
+      ? [...node.querySelectorAll("img,svg,canvas,video,source,[aria-label],[title],[role='img'],button,[role='button'],input,textarea,select")]
       : [];
     const elements = [node, ...descendants];
     elements.slice(0, 80).forEach((el) => {
@@ -365,7 +397,6 @@
         "aria-label",
         "title",
         "placeholder",
-        "value",
         "src",
         "currentSrc",
         "data-src",
@@ -479,11 +510,9 @@
       siteSnoozed = Boolean(data?.[key]);
       snoozeStateLoaded = true;
       snoozeStateHost = host;
-      if (siteSnoozed) {
-        clearPassiveArtifacts();
-        clearTimeout(hoverTimer);
-        document.getElementById("clarifi-link-preview")?.classList.remove("visible");
-      }
+        if (siteSnoozed) {
+          clearPassiveArtifacts();
+        }
       callback?.();
     });
   }
@@ -515,8 +544,8 @@
       el.name,
       el.id,
       el.getAttribute("aria-label"),
-      el.closest("label")?.textContent,
-      el.id ? document.querySelector(`label[for="${CSS.escape(el.id)}"]`)?.textContent : "",
+      visibleText(el.closest("label")),
+      el.id ? visibleText(document.querySelector(`label[for="${CSS.escape(el.id)}"]`)) : "",
     ].filter(Boolean).join(" ");
   }
 
@@ -553,7 +582,7 @@
   }
 
   function isOverlayLikeElement(el) {
-    if (!el || el.id?.startsWith("clarifi") || isClariFiUiElement(el) || isDemoOrExampleElement(el)) return false;
+    if (!el || isClariFiUiElement(el) || isDemoOrExampleElement(el)) return false;
     let style = computedStyleCache.get(el);
     if (!style) {
       style = getComputedStyle(el);
@@ -601,9 +630,17 @@
 
   function hasPermissionActionControl(el) {
     const container = closestMeaningfulContainer(el);
-    return [...container.querySelectorAll("button,[role='button'],a[href]")].some((control) =>
+    return [...container.querySelectorAll("button,[role='button'],input[type='button'],input[type='submit']")].some((control) =>
+      !isClariFiUiElement(control) &&
+      !isDemoOrExampleElement(control) &&
       /\b(?:allow|enable notifications?|continue|verify|start|watch|unlock|open|scan|check)\b/i.test(visualEvidenceText(control, 500))
     );
+  }
+
+  function permissionCandidateContext(el) {
+    const container = closestMeaningfulContainer(el);
+    if (!container || container === el) return visualEvidenceText(el, 2200);
+    return [visualEvidenceText(el, 1800), visualEvidenceText(container, 2400)].filter(Boolean).join(" ");
   }
 
   function collectPermissionTrapCandidates({ pageType, sparsePage }) {
@@ -611,10 +648,11 @@
     document.querySelectorAll("h1,h2,h3,p,main,[role='main'],section,[role='dialog'],dialog").forEach((el) => {
       if (isClariFiUiElement(el) || isDemoOrExampleElement(el)) return;
       const text = visualEvidenceText(el, 1800);
+      const contextText = permissionCandidateContext(el).slice(0, 2600);
       const overlayLike = isOverlayLikeElement(el);
       const actionControl = hasPermissionActionControl(el);
       if (text && ClariFiScoring.shouldEvaluatePermissionTrap({
-        localText: text,
+        localText: contextText,
         pageType,
         overlayLike,
         sparsePage,
@@ -623,7 +661,7 @@
     });
     if (document.body && !isPassiveSurface(pageType)) {
       const bodyText = visualEvidenceText(document.body, 4000);
-      if (ClariFiScoring.hasNotificationPermissionTrap(bodyText, { sparsePage })) candidates.add(document.body);
+      if (ClariFiScoring.hasNotificationPermissionTrap(bodyText, { sparsePage, pageType })) candidates.add(document.body);
     }
     return [...candidates]
       .sort((a, b) => visibleText(a).length - visibleText(b).length)
@@ -643,6 +681,7 @@
       .slice(0, 60)
       .forEach((anchor) => {
         const result = localLinkResult(anchor);
+        if (!ClariFiScoring.shouldShowRiskIndicator(result)) return;
         const signal = result.signals?.find((item) => item.type === "opaque-destination");
         if (signal) flagNode(flags, anchor, signal);
       });
@@ -822,8 +861,8 @@
         },
       });
       activePageIntervention = null;
-      document.getElementById("clarifi-danger-frame")?.remove();
-      document.getElementById("clarifi-page-warning")?.remove();
+      getOwnedElementById("clarifi-danger-frame")?.remove();
+      getOwnedElementById("clarifi-page-warning")?.remove();
     } else if (ClariFiScoring.shouldIntervenePage(interventionResult)) {
       activePageIntervention = interventionResult;
       const interventionKey = `${location.href}|${interventionResult.scamType}|${interventionResult.score}`;
@@ -840,13 +879,13 @@
     } else if ((pageType === "permission_trap" || pageType === "predatory_popup" || popupSignals.length) && scored.level === "High") {
       activePageIntervention = null;
       showPageWarning(interventionResult);
-      document.getElementById("clarifi-danger-frame")?.remove();
+      getOwnedElementById("clarifi-danger-frame")?.remove();
     } else {
       activePageIntervention = null;
       pageInterventionBypassed = false;
       promptedInterventionKey = "";
-      document.getElementById("clarifi-danger-frame")?.remove();
-      document.getElementById("clarifi-page-warning")?.remove();
+      getOwnedElementById("clarifi-danger-frame")?.remove();
+      getOwnedElementById("clarifi-page-warning")?.remove();
     }
     if (IS_TOP_FRAME) chrome.runtime.sendMessage({ type: "SCAN_RESULT", data: result });
     debugScan({
@@ -888,10 +927,11 @@
   }
 
   function ensureFloating(id) {
-    let node = document.getElementById(id);
+    let node = getOwnedElementById(id);
     if (node) return node;
     node = document.createElement("div");
     node.id = id;
+    markClariFiOwned(node);
     document.body.appendChild(node);
     return node;
   }
@@ -901,35 +941,22 @@
     node.style.top = `${Math.max(event.clientY - 60, 8)}px`;
   }
 
-  function checkLink(url, anchor, lookupMode = "local") {
-    const text = visibleText(anchor).slice(0, 200);
-    const localContext = localContextFor(anchor);
-    return new Promise((resolve) => {
-      chrome.runtime.sendMessage({
-        type: "PRECLICK_CHECK",
-        url,
-        context: {
-          text,
-          localContext,
-          visibleHost: visibleHostFromText(text),
-          sourceUrl: location.href,
-          pageType: currentPageType(),
-          interactionType: lookupMode === "click" ? "link_click" : "link_hover",
-          lookupMode,
-        },
-      }, (response) => {
-        if (chrome.runtime.lastError) {
-          resolve(null);
-          return;
-        }
-        resolve(response?.result || null);
-      });
-    });
+  function isDownloadLikeAnchor(anchor) {
+    const downloadName = anchor.getAttribute?.("download") || "";
+    const href = anchor.href || anchor.getAttribute?.("href") || "";
+    return anchor.hasAttribute?.("download") ||
+      DOWNLOAD_FILE_EXT_PATTERN.test(href) ||
+      DOWNLOAD_FILE_EXT_PATTERN.test(downloadName);
+  }
+
+  function shouldEvaluateAnchor(anchor) {
+    if (!anchor?.href) return false;
+    return anchor.href.startsWith("http") || isDownloadLikeAnchor(anchor);
   }
 
   function localLinkResult(anchor) {
     const text = visibleText(anchor).slice(0, 200);
-    const downloadLike = anchor.hasAttribute("download") || /\.(?:exe|msi|dmg|pkg|apk|crx|zip)(?:$|[?#])/i.test(anchor.href);
+    const downloadLike = isDownloadLikeAnchor(anchor);
     return ClariFiScoring.scoreInteractionRisk({
       type: downloadLike ? "download" : "link_hover",
       url: location.href,
@@ -943,6 +970,29 @@
     });
   }
 
+  function notificationControlResult(control) {
+    if (!control || isClariFiUiElement(control) || isDemoOrExampleElement(control)) return null;
+    const controlText = visualEvidenceText(control, 700);
+    const localText = [controlText, localContextFor(control)].filter(Boolean).join(" ").slice(0, 2000);
+    if (!ClariFiScoring.hasNotificationPermissionTrap(localText, {
+      overlayLike: isOverlayLikeElement(control),
+      sparsePage: false,
+      actionControl: true,
+      directControl: true,
+      pageType: currentPageType(localText),
+    })) return null;
+    return ClariFiScoring.scoreInteractionRisk({
+      type: "notification_permission",
+      url: location.href,
+      localText,
+      pageType: currentPageType(localText),
+      overlayLike: isOverlayLikeElement(control),
+      sparsePage: false,
+      actionControl: true,
+      directControl: true,
+    });
+  }
+
   function appendText(parent, tag, text, className) {
     const node = document.createElement(tag);
     if (className) node.className = className;
@@ -951,51 +1001,15 @@
     return node;
   }
 
-  function renderLinkPreview(result, url) {
-    if (siteSnoozed) return;
-    const preview = ensureFloating("clarifi-link-preview");
-    preview.replaceChildren();
-    if (!ClariFiScoring.shouldShowRiskIndicator(result)) {
-      preview.classList.remove("visible");
-      return;
-    }
-    preview.classList.toggle("clarifi-preview-high", result.level === "High");
-    preview.classList.toggle("clarifi-preview-medium", result.level === "Medium");
-    const explanation = result.primaryRisk || ClariFiScoring.primaryRiskExplanation(result);
-    appendText(preview, "strong", result.level === "High" ? explanation.title : `Caution: ${explanation.title}`);
-    appendText(preview, "span", explanation.what || result.recommendation);
-    appendText(preview, "span", url, "clarifi-preview-url");
-  }
-
-  function showStickyLinkWarning(result, url) {
-    if (siteSnoozed) return;
-    if (!result || result.score < 25 || muted) return;
-    let node = document.getElementById("clarifi-link-sticky");
-    if (!node) {
-      node = document.createElement("div");
-      node.id = "clarifi-link-sticky";
-      document.body.appendChild(node);
-    }
-    node.classList.toggle("clarifi-sticky-high", result.level === "High");
-    const explanation = result.primaryRisk || ClariFiScoring.primaryRiskExplanation(result);
-    node.replaceChildren();
-    const dismiss = appendText(node, "button", "x");
-    dismiss.type = "button";
-    dismiss.setAttribute("aria-label", "Dismiss ClariFi link warning");
-    appendText(node, "strong", result.level === "High" ? explanation.title : `Caution: ${explanation.title}`);
-    appendText(node, "p", `${explanation.what} ${result.level === "Medium" ? "Verify the domain before continuing." : explanation.action}`.trim());
-    appendText(node, "span", url, "clarifi-preview-url");
-    dismiss.addEventListener("click", () => node.remove(), { once: true });
-  }
-
   function showPageWarning(result) {
     if (siteSnoozed) return;
     if (muted) return;
-    document.getElementById("clarifi-shield")?.classList.remove("visible");
-    let warning = document.getElementById("clarifi-page-warning");
+    getOwnedElementById("clarifi-shield")?.classList.remove("visible");
+    let warning = getOwnedElementById("clarifi-page-warning");
     if (!warning) {
       warning = document.createElement("div");
       warning.id = "clarifi-page-warning";
+      markClariFiOwned(warning);
       document.body.appendChild(warning);
     }
     const explanation = result.primaryRisk || ClariFiScoring.primaryRiskExplanation(result);
@@ -1009,22 +1023,23 @@
   }
 
   function ensureDangerFrame() {
-    if (document.getElementById("clarifi-danger-frame")) return;
+    if (getOwnedElementById("clarifi-danger-frame")) return;
     const frame = document.createElement("div");
     frame.id = "clarifi-danger-frame";
+    markClariFiOwned(frame);
     frame.setAttribute("aria-hidden", "true");
     document.body.appendChild(frame);
   }
 
   function showDecisionModal(result, onProceed, options = {}) {
     if (siteSnoozed) return;
-    document.getElementById("clarifi-page-warning")?.remove();
-    document.getElementById("clarifi-link-sticky")?.remove();
-    document.getElementById("clarifi-link-preview")?.classList.remove("visible");
-    let shield = document.getElementById("clarifi-shield");
+    getOwnedElementById("clarifi-page-warning")?.remove();
+    getOwnedElementById("clarifi-link-sticky")?.remove();
+    let shield = getOwnedElementById("clarifi-shield");
     if (!shield) {
       shield = document.createElement("div");
       shield.id = "clarifi-shield";
+      markClariFiOwned(shield);
       document.body.appendChild(shield);
     }
     const explanation = result.primaryRisk || ClariFiScoring.primaryRiskExplanation(result);
@@ -1114,7 +1129,6 @@
     ensureStyles();
     refreshPreferences();
     const tooltip = ensureFloating("clarifi-tooltip");
-    const preview = ensureFloating("clarifi-link-preview");
 
     document.addEventListener("mouseover", (event) => {
       if (siteSnoozed) return;
@@ -1126,55 +1140,14 @@
         tooltip.classList.add("visible");
         return;
       }
-
-      const anchor = event.target.closest("a[href]");
-      if (!anchor || !anchor.href?.startsWith("http")) return;
-      if (event.relatedTarget && anchor.contains(event.relatedTarget)) return;
-      clearTimeout(hoverTimer);
-      lastHoverUrl = anchor.href;
-      lastHoverResult = localLinkResult(anchor);
-      if (ClariFiScoring.shouldShowRiskIndicator(lastHoverResult)) {
-        renderLinkPreview(lastHoverResult, anchor.href);
-        preview.classList.add("visible");
-        showStickyLinkWarning(lastHoverResult, anchor.href);
-      } else {
-        preview.classList.remove("visible");
-        document.getElementById("clarifi-link-sticky")?.remove();
-      }
-      if (!ClariFiScoring.shouldPreflightLink({
-        href: anchor.href,
-        sourceUrl: location.href,
-        localResult: lastHoverResult,
-      })) return;
-      hoverTimer = setTimeout(async () => {
-        const result = await checkLink(anchor.href, anchor, "preflight");
-        if (result && lastHoverUrl === anchor.href) {
-          lastHoverResult = result;
-          if (ClariFiScoring.shouldShowRiskIndicator(result)) {
-            renderLinkPreview(result, anchor.href);
-            preview.classList.add("visible");
-            showStickyLinkWarning(result, anchor.href);
-          } else {
-            preview.classList.remove("visible");
-            document.getElementById("clarifi-link-sticky")?.remove();
-          }
-        }
-      }, 450);
     }, true);
 
     document.addEventListener("mousemove", (event) => {
       moveFloating(tooltip, event);
-      moveFloating(preview, event);
     }, true);
 
     document.addEventListener("mouseout", (event) => {
       if (!event.target.closest(".clarifi-flagged")) tooltip.classList.remove("visible");
-      const anchor = event.target.closest("a[href]");
-      if (anchor && event.relatedTarget && anchor.contains(event.relatedTarget)) return;
-      if (anchor) {
-        clearTimeout(hoverTimer);
-        preview.classList.remove("visible");
-      }
     }, true);
 
     document.addEventListener("click", (event) => {
@@ -1182,7 +1155,7 @@
       if (
         activePageIntervention &&
         !pageInterventionBypassed &&
-        !event.target.closest("#clarifi-shield,#clarifi-page-warning,#clarifi-link-sticky,#clarifi-tooltip,#clarifi-link-preview")
+        !isClariFiUiElement(event.target)
       ) {
         event.preventDefault();
         event.stopImmediatePropagation();
@@ -1195,46 +1168,38 @@
         return;
       }
       const anchor = event.target.closest("a[href]");
-      if (!anchor || !anchor.href?.startsWith("http")) return;
-      if (shouldRespectNativeClick(event, anchor)) return;
-      if (approvedLinks.has(anchor)) {
-        approvedLinks.delete(anchor);
+      if (shouldEvaluateAnchor(anchor)) {
+        if (shouldRespectNativeClick(event, anchor)) return;
+        if (approvedLinks.has(anchor)) {
+          approvedLinks.delete(anchor);
+          return;
+        }
+        const result = localLinkResult(anchor);
+        if (shouldInterceptClick(anchor, result)) {
+          event.preventDefault();
+          event.stopPropagation();
+          showDecisionModal(result, () => navigateAnchor(anchor));
+          return;
+        }
         return;
       }
-      const result = lastHoverUrl === anchor.href && lastHoverResult ? lastHoverResult : localLinkResult(anchor);
-      if (shouldInterceptClick(anchor, result)) {
+
+      const control = event.target.closest("button,[role='button'],input[type='button'],input[type='submit']");
+      if (!control || approvedControls.has(control)) {
+        if (control) approvedControls.delete(control);
+        return;
+      }
+      const result = notificationControlResult(control);
+      if (result && ClariFiScoring.shouldShowBlockingModal(result)) {
         event.preventDefault();
         event.stopPropagation();
-        showDecisionModal(result, () => navigateAnchor(anchor));
+        result.url = location.href;
+        showDecisionModal(result, () => {
+          approvedControls.add(control);
+          control.click();
+        });
         return;
       }
-      if (!ClariFiScoring.shouldPreflightLink({ href: anchor.href, sourceUrl: location.href, localResult: result }) || pendingLinks.has(anchor)) return;
-      event.preventDefault();
-      event.stopPropagation();
-      pendingLinks.add(anchor);
-      let settled = false;
-      const fallback = setTimeout(() => {
-        if (settled) return;
-        settled = true;
-        pendingLinks.delete(anchor);
-        navigateAnchor(anchor);
-      }, 700);
-      checkLink(anchor.href, anchor, "click").then((checked) => {
-        if (settled) return;
-        settled = true;
-        clearTimeout(fallback);
-        pendingLinks.delete(anchor);
-        if (!checked || checked.level === "Low") {
-          navigateAnchor(anchor);
-          return;
-        }
-        if (checked.level === "High") {
-          showDecisionModal(checked, () => navigateAnchor(anchor));
-          return;
-        }
-        approvedLinks.add(anchor);
-        showStickyLinkWarning(checked, anchor.href);
-      });
     }, true);
 
     document.addEventListener("focusin", (event) => {
@@ -1255,7 +1220,7 @@
         fieldTypes: [label, input.type],
         pageType,
       });
-      if (result.level === "Low") return;
+      if (result.level !== "High") return;
       result.url = location.href;
       result.scamType = result.scamType || "credential or payment shield";
       showDecisionModal(result, () => {
@@ -1388,5 +1353,9 @@
     }, 1000);
   }
 
-  window.__clarifiRunScan = scanPage;
+  try {
+    if (chrome.runtime.getManifest().update_url === undefined) {
+      window.__clarifiRunScan = scanPage;
+    }
+  } catch (_) {}
 })();

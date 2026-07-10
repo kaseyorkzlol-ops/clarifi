@@ -4,15 +4,12 @@
 importScripts("vendor/tldts.min.js", "scoring.js", "blocklist-policy.js");
 
 const tabResults = new Map();
-const linkIntentResults = new Map();
 const tabScanGenerations = new Map();
 const tabFrameRiskUntil = new Map();
 const frameRiskRelayCache = new Map();
-const shortLinkResolutionCache = new Map();
 let knownBadDomainsCache = null;
 let personalBlocklistCache = null;
 const domainReputationCache = new Map();
-const LINK_CACHE_TTL_MS = 10 * 60 * 1000;
 const PERSONAL_BLOCKLIST_TTL_MS = 5 * 60 * 1000;
 const DOMAIN_REPUTATION_TTL_MS = 24 * 60 * 60 * 1000;
 const DOMAIN_REPUTATION_NOT_CONFIGURED_TTL_MS = 5 * 60 * 1000;
@@ -25,7 +22,23 @@ const CONFIG_KEYS = {
   backendUrl: "clarifiBackendUrl",
   userToken: "clarifiUserToken",
   clientId: "clarifiClientId",
+  allowDevEndpoints: "clarifiAllowDevEndpoints",
 };
+const SENSITIVE_MESSAGE_TYPES = new Set([
+  "SAVE_CONFIG",
+  "GET_CONFIG",
+  "GET_RESULT",
+  "GET_AUDIT_LOG",
+  "ADD_BLOCKED_SITE",
+  "REMOVE_BLOCKED_SITE",
+  "RUN_AI_SCAN",
+  "GET_USER_PLAN",
+  "RESCAN",
+  "MUTE_TAB",
+  "UNMUTE_TAB",
+]);
+const CLARIFI_ENDPOINT_HOSTS = new Set(["clarifihq.com", "www.clarifihq.com", "api.clarifihq.com"]);
+const LOCAL_DEV_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]"]);
 
 function normalizeHost(url) {
   try {
@@ -40,7 +53,7 @@ function normalizeHost(url) {
 async function appendAuditEvent(event) {
   const existing = await getStorage(["clarifiAuditLog"]);
   const auditLog = Array.isArray(existing.clarifiAuditLog) ? existing.clarifiAuditLog : [];
-  auditLog.unshift({ ...event, at: Date.now() });
+  auditLog.unshift({ ...event, url: sanitizeUrl(event.url || ""), at: Date.now() });
   await setStorage({ clarifiAuditLog: auditLog.slice(0, 50) });
   syncEvent({ eventType: event.kind || "audit", ...event }).catch(() => {});
 }
@@ -74,8 +87,8 @@ function compactEvidence(resultOrEvent) {
 }
 
 async function syncEvent(event) {
-  const config = await getStorage([CONFIG_KEYS.backendUrl, CONFIG_KEYS.userToken]);
-  const backendUrl = String(config[CONFIG_KEYS.backendUrl] || "").replace(/\/$/, "");
+  const config = await getStorage([CONFIG_KEYS.backendUrl, CONFIG_KEYS.userToken, CONFIG_KEYS.allowDevEndpoints]);
+  const backendUrl = normalizeServiceEndpoint(config[CONFIG_KEYS.backendUrl], { allowDev: Boolean(config[CONFIG_KEYS.allowDevEndpoints]) });
   const token = config[CONFIG_KEYS.userToken];
   if (!backendUrl || !token) return { ok: false, skipped: "not_connected" };
   const host = event.host || normalizeHost(event.url || "");
@@ -111,9 +124,10 @@ async function syncEvent(event) {
 }
 
 function sanitizeUrl(url) {
-  const sensitiveNames = /^(token|code|access_token|id_token|refresh_token|session|auth|key|api_key|apikey|secret|credential|oauth|state|nonce|sig)$/i;
+  const sensitiveNames = /^(token|access_token|refresh_token|id_token|code|auth|session|sid|password|pass|key|api_key|apikey|secret|jwt|saml|ticket|email|phone|invite|reset|verification|redirect_uri|credential|oauth|state|nonce|sig)$/i;
   try {
     const parsed = new URL(String(url || ""));
+    if (!["http:", "https:"].includes(parsed.protocol)) return "";
     [...parsed.searchParams.keys()].forEach((name) => {
       if (sensitiveNames.test(name)) parsed.searchParams.delete(name);
     });
@@ -145,153 +159,6 @@ async function setStoredTabResult(tabId, result) {
 async function removeStoredTabResult(tabId) {
   tabResults.delete(tabId);
   await chrome.storage.session.remove(sessionKey(tabId));
-}
-
-function linkCacheKey(url, context = {}) {
-  try {
-    const parsed = new URL(url);
-    parsed.hash = "";
-    return `${parsed.href}|${context.visibleHost || ""}|${ClariFiScoring.getRegistrableDomain(context.sourceUrl || "")}`;
-  } catch (_) {
-    return `${String(url || "")}|${context.visibleHost || ""}`;
-  }
-}
-
-function getCachedLinkIntent(url, context, requireExternal) {
-  const cached = linkIntentResults.get(linkCacheKey(url, context));
-  if (!cached || cached.expiresAt <= Date.now() || (requireExternal && !cached.externalChecked)) return null;
-  return cached.result;
-}
-
-function cacheLinkIntent(url, context, result, externalChecked) {
-  if (linkIntentResults.size >= 500) {
-    const oldestKey = linkIntentResults.keys().next().value;
-    if (oldestKey !== undefined) linkIntentResults.delete(oldestKey);
-  }
-  linkIntentResults.set(linkCacheKey(url, context), {
-    result,
-    externalChecked,
-    expiresAt: Date.now() + LINK_CACHE_TTL_MS,
-  });
-}
-
-function cacheShortLinkResolution(originalUrl, resolvedUrl, ttl = LINK_CACHE_TTL_MS) {
-  if (shortLinkResolutionCache.size >= 500) {
-    const oldestKey = shortLinkResolutionCache.keys().next().value;
-    if (oldestKey !== undefined) shortLinkResolutionCache.delete(oldestKey);
-  }
-  shortLinkResolutionCache.set(originalUrl, {
-    url: resolvedUrl,
-    expiresAt: Date.now() + ttl,
-  });
-}
-
-async function resolveShortLink(url) {
-  if (!ClariFiScoring.isShortenerDomain(url)) return url;
-  const cached = shortLinkResolutionCache.get(url);
-  if (cached && cached.expiresAt > Date.now()) return cached.url;
-
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 2000);
-  try {
-    const response = await fetch(url, {
-      method: "HEAD",
-      redirect: "follow",
-      cache: "no-store",
-      credentials: "omit",
-      referrerPolicy: "no-referrer",
-      signal: controller.signal,
-    });
-    const resolved = response.url && /^https?:/i.test(response.url) ? response.url : url;
-    cacheShortLinkResolution(url, resolved);
-    return resolved;
-  } catch (_) {
-    cacheShortLinkResolution(url, url, Math.min(LINK_CACHE_TTL_MS, 60_000));
-    return url;
-  } finally {
-    clearTimeout(timeout);
-  }
-}
-
-async function scoreLinkIntent(url, context = {}) {
-  const includeExternal = context.lookupMode === "preflight" || context.lookupMode === "click";
-  const cached = getCachedLinkIntent(url, context, includeExternal);
-  if (cached) return cached;
-
-  const resolvedUrl = includeExternal ? await resolveShortLink(url) : url;
-  const resolutionSignal = resolvedUrl !== url
-    ? ClariFiScoring.makeSignal(
-        "resolved-short-link",
-        "Low",
-        0,
-        "Short link resolved",
-        `The short link resolves to ${ClariFiScoring.getRegistrableDomain(resolvedUrl)}.`,
-        { source: "Pre-click resolver", category: "destination", independent: false }
-      )
-    : null;
-  const knownBad = await checkKnownBadDomains(resolvedUrl);
-  const baseScored = ClariFiScoring.scoreInteractionRisk({
-    type: context.interactionType === "link_click" ? "link_click" : "link_hover",
-    url: context.sourceUrl || "",
-    destinationUrl: resolvedUrl,
-    visibleText: context.text || "",
-    visibleHost: context.visibleHost || "",
-    sourceUrl: context.sourceUrl || "",
-    localText: context.localContext || "",
-    pageType: context.pageType || "generic_page",
-    externalSignals: [knownBad, resolutionSignal].filter(Boolean),
-  });
-  const shouldCheckExternal = includeExternal || baseScored.level !== "Low";
-  const externalSignals = shouldCheckExternal
-    ? await Promise.all([checkSafeBrowsing(resolvedUrl), checkPersonalBlocklist(resolvedUrl), checkDomainReputation(resolvedUrl)])
-    : [];
-  const scored = shouldCheckExternal
-    ? ClariFiScoring.scoreInteractionRisk({
-        type: context.interactionType === "link_click" ? "link_click" : "link_hover",
-        url: context.sourceUrl || "",
-        destinationUrl: resolvedUrl,
-        visibleText: context.text || "",
-        visibleHost: context.visibleHost || "",
-        sourceUrl: context.sourceUrl || "",
-        localText: context.localContext || "",
-        pageType: context.pageType || "generic_page",
-        externalSignals: [knownBad, resolutionSignal, ...externalSignals].filter(Boolean),
-      })
-    : baseScored;
-  const result = {
-    url: resolvedUrl,
-    originalUrl: url,
-    resolvedUrl: resolvedUrl !== url ? resolvedUrl : "",
-    score: scored.score,
-    level: scored.level,
-    trusted: scored.trusted,
-    scamType: scored.scamType,
-    signals: scored.signals,
-    combination: scored.combination,
-    primaryRisk: scored.primaryRisk,
-    interactionRisk: scored.interactionRisk,
-    recommendation: scored.score >= 60
-      ? scored.primaryRisk?.action || "Do not continue unless you can verify the destination independently."
-      : scored.score >= 30
-        ? scored.primaryRisk?.action || "Pause and verify the real destination before opening."
-        : "No major pre-click risk found.",
-    checkedAt: Date.now(),
-  };
-  cacheLinkIntent(url, context, result, shouldCheckExternal);
-  if (scored.score >= 25) {
-    syncEvent({
-      eventType: "preclick",
-      url,
-      score: scored.score,
-      level: result.level,
-      scamType: result.scamType,
-      warningType: scored.signals?.[0]?.type || "link_check",
-      combination: result.combination,
-      signals: scored.signals,
-    }).catch(() => {});
-  }
-  if (scored.score >= 30) appendAuditEvent({ kind: "preclick", url, score: scored.score, level: result.level, scamType: result.scamType, warningType: scored.signals?.[0]?.type });
-  return result;
 }
 
 function getStorage(keys) {
@@ -328,24 +195,12 @@ async function checkKnownBadDomains(url) {
   try {
     const host = normalizeHost(url);
     if (!host) {
-      return {
-        source: "Known bad domains",
-        level: "Low",
-        label: "Unsupported URL",
-        detail: "Local blocklist checks only run on http and https pages.",
-        score: 0,
-      };
+      return null;
     }
     const { compiled } = await loadKnownBadDomains();
     const match = ClariFiBlocklist.findMatch(host, compiled);
     if (!match) {
-      return {
-        source: "Known bad domains",
-        level: "Low",
-        label: "No local blocklist match",
-        detail: "The bundled exact-host blocklist did not match this destination.",
-        score: 0,
-      };
+      return null;
     }
     return {
       source: "Known bad domains",
@@ -354,20 +209,58 @@ async function checkKnownBadDomains(url) {
       detail: `${match.scope === "exact-host" ? "Host" : "Domain"} matched local blocklist entry: ${match.match}.`,
       score: 45,
     };
-  } catch (_) {
-    return {
-      source: "Known bad domains",
-      level: "Low",
-      label: "Lookup unavailable",
-      detail: "Local blocklist lookup failed gracefully.",
-      score: 0,
-    };
+  } catch (error) {
+    if (chrome.runtime.getManifest().update_url === undefined) {
+      console.warn("[ClariFi] Local blocklist lookup unavailable", error);
+    }
+    return null;
   }
+}
+
+function isExtensionPageSender(sender) {
+  try {
+    const extensionOrigin = chrome.runtime.getURL("");
+    return Boolean(sender?.url && sender.url.startsWith(extensionOrigin));
+  } catch (_) {
+    return false;
+  }
+}
+
+function isLocalDevEndpoint(parsed) {
+  return LOCAL_DEV_HOSTS.has(parsed.hostname) || LOCAL_DEV_HOSTS.has(parsed.host);
+}
+
+function isAllowedServiceEndpoint(url, { allowDev = false } = {}) {
+  try {
+    const parsed = new URL(String(url || ""));
+    const host = parsed.hostname.toLowerCase();
+    if (parsed.protocol === "https:" && CLARIFI_ENDPOINT_HOSTS.has(host)) return true;
+    if (allowDev && parsed.protocol === "http:" && isLocalDevEndpoint(parsed)) return true;
+    return false;
+  } catch (_) {
+    return false;
+  }
+}
+
+function normalizeServiceEndpoint(url, { allowDev = false } = {}) {
+  const value = String(url || "").trim().replace(/\/$/, "");
+  if (!value || !isAllowedServiceEndpoint(value, { allowDev })) return "";
+  return value;
 }
 
 async function checkSafeBrowsing(url) {
   const config = await getStorage([CONFIG_KEYS.safeBrowsingKey]);
   const apiKey = config[CONFIG_KEYS.safeBrowsingKey];
+  const safeUrl = sanitizeUrl(url);
+  if (!safeUrl) {
+    return {
+      source: "Google Safe Browsing",
+      level: "Low",
+      label: "Unsupported URL",
+      detail: "Safe Browsing only checks HTTP and HTTPS URLs.",
+      score: 0,
+    };
+  }
   if (!apiKey) {
     return {
       source: "Google Safe Browsing",
@@ -379,7 +272,7 @@ async function checkSafeBrowsing(url) {
   }
 
   try {
-    const endpoint = `https://safebrowsing.googleapis.com/v5/urls:search?key=${encodeURIComponent(apiKey)}&urls=${encodeURIComponent(url)}`;
+    const endpoint = `https://safebrowsing.googleapis.com/v5/urls:search?key=${encodeURIComponent(apiKey)}&urls=${encodeURIComponent(safeUrl)}`;
     const response = await fetch(endpoint, {
       method: "GET",
     });
@@ -442,7 +335,7 @@ async function checkDomainReputation(url) {
   const cached = domainReputationCache.get(host);
   if (cached && cached.expiresAt > Date.now()) return cached.signal;
 
-  const config = await getStorage([CONFIG_KEYS.backendUrl, CONFIG_KEYS.userToken]);
+  const config = await getStorage([CONFIG_KEYS.backendUrl, CONFIG_KEYS.userToken, CONFIG_KEYS.allowDevEndpoints]);
   if (!config[CONFIG_KEYS.userToken]) {
     const signal = {
       type: "domain-reputation",
@@ -459,7 +352,21 @@ async function checkDomainReputation(url) {
     domainReputationCache.set(host, { signal, expiresAt: Date.now() + DOMAIN_REPUTATION_NOT_CONFIGURED_TTL_MS });
     return signal;
   }
-  const backendUrl = String(config[CONFIG_KEYS.backendUrl] || "https://clarifihq.com").replace(/\/$/, "");
+  const backendUrl = normalizeServiceEndpoint(config[CONFIG_KEYS.backendUrl] || "https://clarifihq.com", { allowDev: Boolean(config[CONFIG_KEYS.allowDevEndpoints]) });
+  if (!backendUrl) {
+    return {
+      type: "domain-reputation",
+      source: "ClariFi domain reputation",
+      level: "Low",
+      label: "Reputation endpoint unavailable",
+      detail: "The configured reputation endpoint is not an allowed ClariFi HTTPS endpoint.",
+      weight: 0,
+      score: 0,
+      reputation: "not_configured",
+      confidence: 0,
+      independent: false,
+    };
+  }
   try {
     const response = await fetch(`${backendUrl}/api/reputation?host=${encodeURIComponent(host)}`);
     if (!response.ok) throw new Error(`Domain reputation HTTP ${response.status}`);
@@ -539,8 +446,9 @@ async function checkDomainReputation(url) {
 }
 
 async function checkPersonalBlocklist(url) {
-  const config = await getStorage([CONFIG_KEYS.backendUrl, CONFIG_KEYS.userToken]);
-  if (!config[CONFIG_KEYS.backendUrl] || !config[CONFIG_KEYS.userToken]) {
+  const config = await getStorage([CONFIG_KEYS.backendUrl, CONFIG_KEYS.userToken, CONFIG_KEYS.allowDevEndpoints]);
+  const backendUrl = normalizeServiceEndpoint(config[CONFIG_KEYS.backendUrl], { allowDev: Boolean(config[CONFIG_KEYS.allowDevEndpoints]) });
+  if (!backendUrl || !config[CONFIG_KEYS.userToken]) {
     return {
       source: "Personal blocklist",
       level: "Low",
@@ -554,7 +462,7 @@ async function checkPersonalBlocklist(url) {
   let data = cacheValid ? personalBlocklistCache.data : null;
   try {
     if (!data) {
-      const response = await fetch(`${config[CONFIG_KEYS.backendUrl].replace(/\/$/, "")}/api/user/blocklist`, {
+      const response = await fetch(`${backendUrl}/api/user/blocklist`, {
         headers: { Authorization: `Bearer ${config[CONFIG_KEYS.userToken]}` },
       });
       if (!response.ok) throw new Error(`Personal blocklist HTTP ${response.status}`);
@@ -659,9 +567,11 @@ async function runAiAnalysis(tabId) {
   if (!result) return { ok: false, error: "No scan result yet." };
   if (result.score < 25) return { ok: false, error: "AI explanation is only available after ClariFi finds a Medium or High interaction risk." };
 
-  const config = await getStorage([CONFIG_KEYS.aiEndpoint, CONFIG_KEYS.aiEnabled, CONFIG_KEYS.backendUrl]);
+  const config = await getStorage([CONFIG_KEYS.aiEndpoint, CONFIG_KEYS.aiEnabled, CONFIG_KEYS.backendUrl, CONFIG_KEYS.allowDevEndpoints]);
   if (!config[CONFIG_KEYS.aiEnabled]) return { ok: false, error: "AI scan is disabled." };
-  const aiEndpoint = config[CONFIG_KEYS.aiEndpoint] || `${String(config[CONFIG_KEYS.backendUrl] || "").replace(/\/$/, "")}/api/analyze`;
+  const allowDev = Boolean(config[CONFIG_KEYS.allowDevEndpoints]);
+  const baseBackendUrl = normalizeServiceEndpoint(config[CONFIG_KEYS.backendUrl], { allowDev });
+  const aiEndpoint = normalizeServiceEndpoint(config[CONFIG_KEYS.aiEndpoint] || (baseBackendUrl ? `${baseBackendUrl}/api/analyze` : ""), { allowDev });
   if (!aiEndpoint || aiEndpoint === "/api/analyze") return { ok: false, error: "Add your ClariFi backend URL in Settings." };
 
   try {
@@ -715,12 +625,13 @@ function aiEvidence(result) {
 }
 
 async function getUserPlan() {
-  const config = await getStorage([CONFIG_KEYS.backendUrl, CONFIG_KEYS.userToken]);
-  if (!config[CONFIG_KEYS.backendUrl] || !config[CONFIG_KEYS.userToken]) {
+  const config = await getStorage([CONFIG_KEYS.backendUrl, CONFIG_KEYS.userToken, CONFIG_KEYS.allowDevEndpoints]);
+  const backendUrl = normalizeServiceEndpoint(config[CONFIG_KEYS.backendUrl], { allowDev: Boolean(config[CONFIG_KEYS.allowDevEndpoints]) });
+  if (!backendUrl || !config[CONFIG_KEYS.userToken]) {
     return { plan: "free", authenticated: false };
   }
   try {
-    const response = await fetch(`${config[CONFIG_KEYS.backendUrl].replace(/\/$/, "")}/api/user/plan`, {
+    const response = await fetch(`${backendUrl}/api/user/plan`, {
       headers: { Authorization: `Bearer ${config[CONFIG_KEYS.userToken]}` },
     });
     return await response.json();
@@ -730,6 +641,12 @@ async function getUserPlan() {
 }
 
 chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
+  msg = msg && typeof msg === "object" ? msg : {};
+  if (SENSITIVE_MESSAGE_TYPES.has(msg.type) && !isExtensionPageSender(sender)) {
+    sendResponse({ ok: false, error: "Unauthorized sender." });
+    return false;
+  }
+
   if (msg.type === "SCAN_RESULT") {
     const tabId = sender.tab?.id;
     if (!tabId) return false;
@@ -789,11 +706,6 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     return true;
   }
 
-  if (msg.type === "PRECLICK_CHECK") {
-    scoreLinkIntent(msg.url, msg.context || {}).then((result) => sendResponse({ result }));
-    return true;
-  }
-
   if (msg.type === "LOG_OVERRIDE") {
     appendAuditEvent({ kind: "override", url: msg.url, score: msg.score, level: msg.level, scamType: msg.scamType });
     sendResponse({ ok: true });
@@ -803,7 +715,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   if (msg.type === "SUBMIT_FEEDBACK") {
     getStorage(["clarifiFeedback"]).then(async (existing) => {
       const feedback = Array.isArray(existing.clarifiFeedback) ? existing.clarifiFeedback : [];
-      feedback.unshift({ url: msg.url, verdict: msg.verdict, score: msg.score, warningType: msg.warningType, scamType: msg.scamType, at: Date.now() });
+      feedback.unshift({ url: sanitizeUrl(msg.url || ""), verdict: msg.verdict, score: msg.score, warningType: msg.warningType, scamType: msg.scamType, at: Date.now() });
       await setStorage({ clarifiFeedback: feedback.slice(0, 100) });
       syncEvent({
         eventType: "feedback",
@@ -836,6 +748,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
         [CONFIG_KEYS.aiEndpoint]: config[CONFIG_KEYS.aiEndpoint] || "",
         [CONFIG_KEYS.aiEnabled]: Boolean(config[CONFIG_KEYS.aiEnabled]),
         [CONFIG_KEYS.backendUrl]: config[CONFIG_KEYS.backendUrl] || "",
+        [CONFIG_KEYS.allowDevEndpoints]: Boolean(config[CONFIG_KEYS.allowDevEndpoints]),
         safeBrowsingConfigured: Boolean(config[CONFIG_KEYS.safeBrowsingKey]),
         userTokenConfigured: Boolean(config[CONFIG_KEYS.userToken]),
       },
@@ -846,10 +759,14 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   if (msg.type === "SAVE_CONFIG") {
     getStorage([CONFIG_KEYS.safeBrowsingKey, CONFIG_KEYS.userToken]).then((existing) => {
       const incoming = msg.config || {};
+      const allowDev = Boolean(incoming[CONFIG_KEYS.allowDevEndpoints]);
+      const backendUrl = normalizeServiceEndpoint(incoming[CONFIG_KEYS.backendUrl], { allowDev });
+      const aiEndpoint = normalizeServiceEndpoint(incoming[CONFIG_KEYS.aiEndpoint], { allowDev });
       const next = {
-        [CONFIG_KEYS.aiEndpoint]: incoming[CONFIG_KEYS.aiEndpoint] || "",
+        [CONFIG_KEYS.aiEndpoint]: aiEndpoint,
         [CONFIG_KEYS.aiEnabled]: Boolean(incoming[CONFIG_KEYS.aiEnabled]),
-        [CONFIG_KEYS.backendUrl]: incoming[CONFIG_KEYS.backendUrl] || "",
+        [CONFIG_KEYS.backendUrl]: backendUrl,
+        [CONFIG_KEYS.allowDevEndpoints]: allowDev,
         [CONFIG_KEYS.safeBrowsingKey]: incoming[CONFIG_KEYS.safeBrowsingKey] || existing[CONFIG_KEYS.safeBrowsingKey] || "",
         [CONFIG_KEYS.userToken]: incoming[CONFIG_KEYS.userToken] || existing[CONFIG_KEYS.userToken] || "",
       };
@@ -872,8 +789,9 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   }
 
   if (msg.type === "ADD_BLOCKED_SITE") {
-    chrome.tabs.query({ active: true, currentWindow: true }, (tabs) => getStorage([CONFIG_KEYS.backendUrl, CONFIG_KEYS.userToken]).then(async (config) => {
-      if (!config[CONFIG_KEYS.backendUrl] || !config[CONFIG_KEYS.userToken]) {
+    chrome.tabs.query({ active: true, currentWindow: true }, (tabs) => getStorage([CONFIG_KEYS.backendUrl, CONFIG_KEYS.userToken, CONFIG_KEYS.allowDevEndpoints]).then(async (config) => {
+      const backendUrl = normalizeServiceEndpoint(config[CONFIG_KEYS.backendUrl], { allowDev: Boolean(config[CONFIG_KEYS.allowDevEndpoints]) });
+      if (!backendUrl || !config[CONFIG_KEYS.userToken]) {
         sendResponse({ ok: false, error: "Connect a Pro account first." });
         return;
       }
@@ -882,7 +800,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
         const result = tab?.id ? await getStoredTabResult(tab.id) : null;
         const domain = msg.domain || (result?.url ? normalizeHost(result.url) : tab?.url ? normalizeHost(tab.url) : "");
         if (!domain) throw new Error("Unsupported URL");
-        const response = await fetch(`${config[CONFIG_KEYS.backendUrl].replace(/\/$/, "")}/api/user/blocklist`, {
+        const response = await fetch(`${backendUrl}/api/user/blocklist`, {
           method: "POST",
           headers: {
             "Content-Type": "application/json",

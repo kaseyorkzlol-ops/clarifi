@@ -40,7 +40,6 @@
       <button class="tab" data-panel="signals" role="tab">Signals</button>
       <button class="tab" data-panel="actions" role="tab">Actions</button>
       <button class="tab" data-panel="audit" role="tab">Audit</button>
-      <button class="tab" data-panel="ai" role="tab">AI</button>
       <button class="tab" data-panel="settings" role="tab">Settings</button>
     </nav>
 
@@ -75,15 +74,7 @@
         </div>
       </div>
 
-      <div class="panel" id="panel-ai">
-        <div class="ai-card" id="ai-card">
-          <div class="empty-state">AI scan is optional. Use it for deeper explanation after the fast local shield runs.</div>
-        </div>
-        <button class="btn-primary full" id="btn-ai-scan">Run AI scan</button>
-      </div>
-
       <div class="panel" id="panel-settings">
-        <div class="plan-status" id="plan-status">Plan: checking...</div>
         <label class="setting-toggle">
           <span>
             <strong>Quiet Mode</strong>
@@ -98,30 +89,12 @@
           </span>
           <input id="setting-site-suppressed" type="checkbox">
         </label>
-        <label class="setting-toggle">
-          <span>
-            <strong>AI explanation scan</strong>
-            <small>Calls your Vercel endpoint from the service worker only.</small>
-          </span>
-          <input id="setting-ai-enabled" type="checkbox">
-        </label>
-        <label class="setting-field">
-          <span>ClariFi backend URL</span>
-          <input id="setting-backend-url" type="url" placeholder="https://clarifihq.com">
-        </label>
-        <label class="setting-field">
-          <span>AI endpoint override</span>
-          <input id="setting-ai-endpoint" type="url" placeholder="Optional: https://clarifihq.com/api/analyze">
-        </label>
-        <label class="setting-field">
-          <span>Google Safe Browsing API key</span>
-          <input id="setting-safe-key" type="password" placeholder="Stored locally in Chrome">
-        </label>
-        <label class="setting-field">
-          <span>Supabase user access token</span>
-          <input id="setting-user-token" type="password" placeholder="Used for Pro, blocklist, and metrics sync">
-        </label>
-        <button class="btn-primary full" id="btn-save-settings">Save settings</button>
+        <div class="protection-layers" aria-label="Active protection layers">
+          <strong>Active protection layers</strong>
+          <span>Local interaction-risk checks</span>
+          <span>Bundled exact-host blocklist</span>
+          <span>Broad host access for risky-link, form, popup, permission, and download checks</span>
+        </div>
         <a class="beta-privacy-link" href="beta-privacy.html" target="_blank" rel="noopener">Beta limitations &amp; privacy</a>
       </div>
     </div>
@@ -131,7 +104,6 @@
       <button class="btn-ghost" id="btn-snooze-site" hidden>Snooze on this site</button>
       <button class="btn-ghost" id="btn-report">Report issue</button>
       <button class="btn-ghost" id="btn-mute">Mute site</button>
-      <button class="btn-ghost" id="btn-block">Block</button>
     </footer>
   </div>
 

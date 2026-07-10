@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "ClariFi",
-  "version": "0.1.27",
+  "version": "0.1.37",
   "description": "Pre-click and sensitive-input protection for high-risk browsing moments.",
   "homepage_url": "https://clarifihq.com",
   "permissions": [
@@ -15,8 +15,14 @@
   },
   "content_scripts": [
     {
-      "matches": ["<all_urls>"],
-      "js": ["vendor/tldts.min.js", "scoring.js", "content.js"],
+      "matches": [
+        "<all_urls>"
+      ],
+      "js": [
+        "vendor/tldts.min.js",
+        "scoring.js",
+        "content.js"
+      ],
       "run_at": "document_idle",
       "all_frames": true,
       "match_about_blank": true,

@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ClariFi</title>
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <div class="popup">
+    <header class="popup-header">
+      <div class="brand">
+        <svg width="20" height="20" viewBox="0 0 48 48" fill="none" xmlns="http://www.w3.org/2000/svg">
+          <path d="M24 4L6 15v13C6 38 13 44 24 46c11-2 18-8 18-18V15L24 4z" stroke="#4fc3f7" stroke-width="3" stroke-linejoin="round"/>
+          <circle cx="24" cy="29" r="5" fill="#4fc3f7"/>
+          <line x1="24" y1="16" x2="24" y2="25" stroke="#4fc3f7" stroke-width="3" stroke-linecap="round"/>
+        </svg>
+        <span class="brand-name">ClariFi</span>
+      </div>
+      <div class="domain-pill" id="domain-pill">Loading...</div>
+    </header>
+    <div class="protection-status" id="protection-status">Protected - checking this page</div>
+
+    <div class="score-section" id="score-section">
+      <div class="score-wrap">
+        <div class="risk-mark" id="risk-mark" aria-hidden="true">i</div>
+        <div class="score-num" id="score-num">Risk Level --</div>
+      </div>
+      <div class="score-meta">
+        <div class="risk-badge" id="risk-badge">Scanning...</div>
+        <div class="risk-title" id="risk-title">Checking risky interactions</div>
+        <div class="risk-evidence" id="risk-evidence" hidden></div>
+        <div class="score-desc" id="score-desc">Watching clicks, permissions, downloads, and sensitive forms.</div>
+        <div class="scam-type" id="scam-type">Waiting for intent signal</div>
+      </div>
+    </div>
+
+    <nav class="tab-nav" role="tablist">
+      <button class="tab active" data-panel="flags" role="tab">Intent</button>
+      <button class="tab" data-panel="signals" role="tab">Signals</button>
+      <button class="tab" data-panel="actions" role="tab">Actions</button>
+      <button class="tab" data-panel="audit" role="tab">Audit</button>
+      <button class="tab" data-panel="settings" role="tab">Settings</button>
+    </nav>
+
+    <div class="panels">
+      <div class="panel active" id="panel-flags">
+        <div class="flag-list" id="flag-list">
+          <div class="empty-state">Waiting for scan results...</div>
+        </div>
+      </div>
+
+      <div class="panel" id="panel-signals">
+        <div class="signal-list" id="signal-list">
+          <div class="empty-state">No signal data yet.</div>
+        </div>
+      </div>
+
+      <div class="panel" id="panel-actions">
+        <div class="action-list" id="action-list">
+          <div class="empty-state">Complete a scan to see recommendations.</div>
+        </div>
+        <div class="feedback-row">
+          <button class="btn-ghost" id="btn-feedback-helpful">Correct warning</button>
+          <button class="btn-report" id="btn-feedback-false">Incorrect warning</button>
+          <button class="btn-ghost" id="btn-feedback-safe">This page looks safe</button>
+          <button class="btn-report" id="btn-feedback-missed">Missed scam</button>
+        </div>
+      </div>
+
+      <div class="panel" id="panel-audit">
+        <div class="audit-list" id="audit-list">
+          <div class="empty-state">No high-risk clicks or overrides logged yet.</div>
+        </div>
+      </div>
+
+      <div class="panel" id="panel-settings">
+        <label class="setting-toggle">
+          <span>
+            <strong>Quiet Mode</strong>
+            <small>Hides low-risk hints on reputable sites. Risky actions still trigger warnings.</small>
+          </span>
+          <input id="setting-quiet-mode" type="checkbox">
+        </label>
+        <label class="setting-toggle">
+          <span>
+            <strong>Don't show low-risk hints on this site</strong>
+            <small id="setting-site-host">High-risk warnings remain active.</small>
+          </span>
+          <input id="setting-site-suppressed" type="checkbox">
+        </label>
+        <div class="protection-layers" aria-label="Active protection layers">
+          <strong>Active protection layers</strong>
+          <span>Local interaction-risk checks</span>
+          <span>Bundled exact-host blocklist</span>
+          <span>Broad host access for risky-link, form, popup, permission, and download checks</span>
+        </div>
+        <a class="beta-privacy-link" href="beta-privacy.html" target="_blank" rel="noopener">Beta limitations &amp; privacy</a>
+      </div>
+    </div>
+
+    <footer class="popup-footer">
+      <button class="btn-ghost" id="btn-rescan">Rescan</button>
+      <button class="btn-ghost" id="btn-snooze-site" hidden>Snooze on this site</button>
+      <button class="btn-ghost" id="btn-report">Report issue</button>
+      <button class="btn-ghost" id="btn-mute">Mute site</button>
+    </footer>
+  </div>
+
+  <div class="toast" id="toast"></div>
+  <script src="vendor/tldts.min.js"></script>
+  <script src="scoring.js"></script>
+  <script src="popup.js"></script>
+</body>
+</html>

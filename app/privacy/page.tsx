@@ -1,96 +1,111 @@
-import type { Metadata } from "next";
-import Image from "next/image";
-
-export const metadata: Metadata = {
-  title: "ClariFi Privacy Policy",
-  description: "Privacy policy for the ClariFi Chrome extension.",
-  openGraph: {
-    title: "ClariFi Privacy Policy",
-    description: "Privacy policy for the ClariFi Chrome extension.",
-    url: "/privacy",
-  },
+export const metadata = {
+  title: "Privacy Policy | ClariFi",
+  description: "ClariFi privacy policy for the public beta browser extension."
 };
 
-const protectedData = [
-  "Passwords, payment details, OTPs, seed phrases, recovery phrases, and form values are not collected.",
-  "Passive full-page text from inboxes, search results, social feeds, and articles is not uploaded for routine detection.",
-  "Suspicious links are scored before click without navigating your active browser session to the candidate destination.",
-];
-
-const processedData = [
-  "Current page URL or hostname, page type, risk score, warning category, and compact evidence labels.",
-  "Localized warning evidence around risky forms, popups, permission prompts, downloads, and link mismatches.",
-  "Optional account token, backend URL, Safe Browsing API key, and AI setting values that you enter in extension settings.",
+const sections = [
+  {
+    title: "Overview",
+    body: [
+      "ClariFi is a Chrome extension public beta that warns about risky browsing interactions before you click, allow a permission, download a file, or submit a sensitive form.",
+      "The core risk checks run in your browser and focus on the current high-risk interaction. ClariFi is not designed to build a browsing-history profile or collect the sensitive information it helps protect."
+    ]
+  },
+  {
+    title: "Data ClariFi does not collect",
+    bullets: [
+      "Passwords, one-time passcodes, seed phrases, payment card numbers, or bank details.",
+      "Private message contents, full form values, or account credentials.",
+      "A raw browsing-history dashboard for ordinary browsing."
+    ]
+  },
+  {
+    title: "Data ClariFi may process locally",
+    body: [
+      "To provide the extension's single purpose, ClariFi may inspect visible page text, link destinations, form labels and field types, permission prompts, download-like actions, popup text, tab URL/host information, and bundled threat-list matches in your browser.",
+      "This local processing is used to decide whether to show a warning and to explain the reason for that warning."
+    ]
+  },
+  {
+    title: "Safety events and optional beta services",
+    body: [
+      "If connected beta features are enabled, ClariFi may send limited safety-event metadata such as event type, host, page type, risk level, score, warning type, interaction mode, and short evidence labels.",
+      "ClariFi may also make optional reputation or account-related requests needed to provide or improve the protection feature. Those requests are not used for advertising."
+    ]
+  },
+  {
+    title: "How data is used",
+    bullets: [
+      "To provide ClariFi's pre-click and high-risk action warnings.",
+      "To improve warning accuracy, reduce false positives, and debug extension reliability.",
+      "To provide support when you contact us about a bug, false positive, false negative, or account issue."
+    ]
+  },
+  {
+    title: "Sharing and selling",
+    body: [
+      "ClariFi does not sell personal data and does not use extension data for personalized advertising, credit-worthiness, lending decisions, or third-party ad targeting.",
+      "Data is shared only with service providers needed to operate the site or beta services, to comply with law, to protect against abuse, or with your explicit direction."
+    ]
+  },
+  {
+    title: "Chrome Web Store Limited Use statement",
+    body: [
+      "The use of information received from Google APIs will adhere to the Chrome Web Store User Data Policy, including the Limited Use requirements.",
+      "ClariFi limits use of user data to providing or improving its single purpose: warning about risky browsing interactions before harm occurs."
+    ]
+  },
+  {
+    title: "Permissions and remote code",
+    body: [
+      "ClariFi requests broad host access so it can inspect risky links, forms, popups, permission prompts, and download-like actions on the pages where those interactions occur. This access is used for protection, not for general browsing surveillance.",
+      "The extension is designed for Manifest V3 and should not execute remotely hosted code. Any permission or remote-service use shown in the Chrome Web Store listing should match this policy."
+    ]
+  },
+  {
+    title: "Security",
+    body: [
+      "Where beta services transmit data, they should use modern HTTPS transport. Authentication information, payment information, and private support material should not be publicly disclosed.",
+      "Do not send passwords, payment card numbers, one-time codes, seed phrases, or private account data in support requests."
+    ]
+  },
+  {
+    title: "Beta accuracy",
+    body: [
+      "ClariFi may miss scams or flag safe pages. A Low result is not a guarantee of safety. Keep Chrome Safe Browsing enabled and verify sensitive requests through official websites or trusted contact methods."
+    ]
+  },
+  {
+    title: "Contact, deletion, and support",
+    body: [
+      "For privacy questions, support, false positives, false negatives, or deletion requests, contact kasechang1@gmail.com.",
+      "If you request deletion of beta support or account records associated with your email address, we will review and respond as soon as reasonably possible."
+    ]
+  }
 ];
 
 export default function PrivacyPage() {
   return (
     <main>
-      <header className="siteHeader">
-        <a className="brand" href="/"><Image src="/clarifi-logo.svg" alt="" width={28} height={28} />ClariFi</a>
-        <nav aria-label="Privacy navigation">
-          <a href="/#how-it-works">How it works</a>
-          <a href="/#checks">What it checks</a>
-          <a href="/#privacy">Privacy overview</a>
-        </nav>
-        <a className="navCta" href="/tester">Join Beta</a>
-      </header>
-
       <section className="privacyPolicy">
-        <p className="eyebrow">Privacy Policy</p>
-        <h1>ClariFi Chrome extension privacy policy</h1>
-        <p className="privacyDate">Effective June 19, 2026</p>
+        <p className="eyebrow">ClariFi Privacy Policy</p>
+        <h1>Privacy-first protection for risky browsing moments.</h1>
+        <p className="privacyDate">Last updated July 1, 2026</p>
         <p className="privacyLead">
-          ClariFi is a browser safety extension that warns before risky web interactions such as suspicious links,
-          sensitive forms, fake permission prompts, scareware popups, and deceptive downloads. This policy explains
-          what the extension processes and what it avoids collecting.
+          This policy describes the ClariFi browser extension public beta, the ClariFi website, and related beta services. It is written to match the extension&apos;s Chrome Web Store disclosures.
         </p>
 
-        <section>
-          <h2>Information ClariFi is designed not to collect</h2>
-          <ul>
-            {protectedData.map((item) => <li key={item}>{item}</li>)}
-          </ul>
-        </section>
-
-        <section>
-          <h2>Information processed for protection</h2>
-          <ul>
-            {processedData.map((item) => <li key={item}>{item}</li>)}
-          </ul>
-          <p>
-            ClariFi stores recent scan results, preferences, settings, and feedback locally in Chrome storage.
-            When a backend URL and account token are configured, ClariFi may send compact scan events and feedback
-            to the configured ClariFi service for account features, custom blocklists, and accuracy metrics.
-          </p>
-        </section>
-
-        <section>
-          <h2>Optional external checks</h2>
-          <p>
-            Google Safe Browsing, domain reputation, personal blocklist, and AI explanation checks are optional or
-            configuration-gated. If enabled, ClariFi sends the minimum evidence needed for the requested check, such
-            as a URL or hostname and compact warning labels. AI explanation is not the primary detector and is not
-            used to collect passive inbox, search-result, social-feed, or article text by default.
-          </p>
-        </section>
-
-        <section>
-          <h2>How information is used</h2>
-          <p>
-            Information is used to score interaction risk, explain warnings, remember local preferences, support
-            optional account features, and improve false-positive and missed-risk feedback. ClariFi does not sell
-            personal information.
-          </p>
-        </section>
-
-        <section>
-          <h2>Contact</h2>
-          <p>
-            For privacy questions or deletion requests, contact the ClariFi project owner through the support
-            channel listed in the Chrome Web Store item.
-          </p>
-        </section>
+        {sections.map((section) => (
+          <section key={section.title}>
+            <h2>{section.title}</h2>
+            {section.body?.map((paragraph) => <p key={paragraph}>{paragraph}</p>)}
+            {section.bullets ? (
+              <ul>
+                {section.bullets.map((item) => <li key={item}>{item}</li>)}
+              </ul>
+            ) : null}
+          </section>
+        ))}
       </section>
     </main>
   );

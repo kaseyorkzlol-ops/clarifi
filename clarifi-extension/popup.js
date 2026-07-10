@@ -1,13 +1,6 @@
 // ClariFi popup.js
 
 const $ = (id) => document.getElementById(id);
-const CONFIG_KEYS = {
-  safeBrowsingKey: "clarifiSafeBrowsingKey",
-  aiEndpoint: "clarifiAiEndpoint",
-  aiEnabled: "clarifiAiEnabled",
-  backendUrl: "clarifiBackendUrl",
-  userToken: "clarifiUserToken",
-};
 const PREFERENCE_KEYS = {
   quietMode: "clarifiQuietMode",
   suppressedSites: "clarifiLowRiskSuppressedSites",
@@ -213,7 +206,6 @@ function render(result) {
     showEmpty("flag-list", "Navigate to a page to scan it.");
     showEmpty("signal-list", "No signal data yet.");
     showEmpty("action-list", "Complete a scan to see recommendations.");
-    renderAi(null);
     renderFooterActions(null);
     renderProtectionStatus();
     return;
@@ -252,7 +244,7 @@ function render(result) {
   const mode = result.interactionMode === "preclick_only" ? "Pre-click only" : "Page + interaction";
   const safeReason = result.safeReason || (result.score < 25 ? "No page-level scam detected." : "");
   $("scam-type").textContent = safe
-    ? "Passive page - outbound links checked on hover/click."
+    ? "Passive page - ClariFi stays quiet unless a risky action appears."
     : safeReason
     ? `${mode} - ${safeReason}`
     : `${mode} - ${explanation.action || result.scamType || pageType}`;
@@ -260,7 +252,6 @@ function render(result) {
   renderFlags(result.flags || []);
   renderSignals(result);
   renderActions(result);
-  renderAi(result);
   renderFooterActions(result);
   renderProtectionStatus();
   loadAudit();
@@ -345,7 +336,7 @@ function renderSafeSignals(result) {
       rowClass: "signal-row calm",
       icon: "...",
       title: "Outbound links",
-      body: "ClariFi checks risky destinations when you hover or click.",
+      body: "Normal links open natively. ClariFi interrupts only when local evidence already shows Medium or High risk.",
     }),
     createResultRow({
       rowClass: "signal-row calm",
@@ -468,37 +459,6 @@ function renderAudit(data) {
   }));
 }
 
-function renderAi(result) {
-  const card = $("ai-card");
-  if (!result) {
-    showEmpty("ai-card", "Run a page scan before using AI explanation.");
-    return;
-  }
-  if (result.ai?.summary) {
-    const patterns = Array.isArray(result.ai.patterns) ? result.ai.patterns : [];
-    const children = [createElement("strong", { text: result.ai.summary })];
-    patterns.forEach((item) => {
-      children.push(createElement("div", { className: "row-body", text: `- ${String(item)}` }));
-    });
-    if (result.ai.recommendedAction) {
-      children.push(createElement("div", {
-        className: "row-body ai-recommendation",
-        text: result.ai.recommendedAction,
-      }));
-    }
-    card.replaceChildren(...children);
-    return;
-  }
-  if (result.aiStatus === "failed") {
-    card.replaceChildren(
-      createElement("strong", { text: "AI scan failed" }),
-      document.createTextNode("The base scan still works. Check your configured endpoint and try again.")
-    );
-    return;
-  }
-  showEmpty("ai-card", "AI scan is optional. Enable it in Settings and run it when you want deeper explanation.");
-}
-
 function buildActions(result) {
   if (!result || result.score < 25) {
     if (result?.interactionMode === "preclick_only") {
@@ -517,7 +477,7 @@ function buildActions(result) {
     actions.push({ icon: "!", title: "Do not enter personal data", body: "This page requests sensitive information that may not fit its claimed purpose." });
   }
   if (result.flags?.some((flag) => flag.type === "link-mismatch")) {
-    actions.push({ icon: "->", title: "Verify before the click", body: "Hover links and check the ClariFi pre-click preview before opening anything external." });
+    actions.push({ icon: "->", title: "Verify before the click", body: "The displayed destination does not match the real href. Open the official site in a new tab instead." });
   }
   const explanation = result.primaryRisk || globalThis.ClariFiScoring?.primaryRiskExplanation(result);
   if (explanation?.action) actions.unshift({ icon: "!", title: explanation.title, body: explanation.action });
@@ -527,7 +487,6 @@ function buildActions(result) {
 
 function renderFooterActions(result) {
   const safe = !result || (result.score || 0) < 25;
-  $("btn-block").hidden = safe;
   $("btn-snooze-site").hidden = safe || !currentSiteHost || currentSiteSnoozed;
   $("btn-report").textContent = safe ? "Report issue" : "Report";
 }
@@ -548,26 +507,6 @@ function loadResult(attempt = 0) {
     } else if (!result && attempt < 5) {
       setTimeout(() => loadResult(attempt + 1), 450 + attempt * 200);
     }
-  });
-}
-
-function loadConfig() {
-  chrome.runtime.sendMessage({ type: "GET_CONFIG" }, (response) => {
-    const config = response?.config || {};
-    $("setting-ai-enabled").checked = Boolean(config[CONFIG_KEYS.aiEnabled]);
-    $("setting-backend-url").value = config[CONFIG_KEYS.backendUrl] || "https://clarifihq.com";
-    $("setting-ai-endpoint").value = config[CONFIG_KEYS.aiEndpoint] || "";
-    $("setting-safe-key").value = "";
-    $("setting-safe-key").placeholder = config.safeBrowsingConfigured ? "Configured - enter to replace" : "Not configured";
-    $("setting-user-token").value = "";
-    $("setting-user-token").placeholder = config.userTokenConfigured ? "Connected - enter to replace" : "Not connected";
-  });
-}
-
-function loadPlan() {
-  chrome.runtime.sendMessage({ type: "GET_USER_PLAN" }, (response) => {
-    const plan = response?.plan === "pro" ? "Pro" : "Free";
-    $("plan-status").textContent = response?.authenticated ? `Plan: ${plan}` : "Plan: Free, not signed in";
   });
 }
 
@@ -618,36 +557,6 @@ $("btn-feedback-safe").addEventListener("click", () => submitFeedback("safe"));
 $("btn-feedback-helpful").addEventListener("click", () => submitFeedback("helpful"));
 $("btn-feedback-false").addEventListener("click", () => submitFeedback("false_positive"));
 $("btn-feedback-missed").addEventListener("click", () => submitFeedback("missed_scam"));
-
-$("btn-block").addEventListener("click", () => {
-  chrome.runtime.sendMessage({ type: "ADD_BLOCKED_SITE" }, (response) => {
-    showToast(response?.ok ? "Site added to personal blocklist" : response?.error || "Could not block site");
-  });
-});
-
-$("btn-ai-scan").addEventListener("click", () => {
-  showEmpty("ai-card", "Running AI explanation scan...");
-  chrome.runtime.sendMessage({ type: "RUN_AI_SCAN" }, (response) => {
-    if (!response?.ok) showToast(response?.error || "AI scan failed");
-    loadResult();
-  });
-});
-
-$("btn-save-settings").addEventListener("click", () => {
-  chrome.runtime.sendMessage({
-    type: "SAVE_CONFIG",
-    config: {
-      [CONFIG_KEYS.aiEnabled]: $("setting-ai-enabled").checked,
-      [CONFIG_KEYS.backendUrl]: $("setting-backend-url").value.trim().replace(/\/$/, ""),
-      [CONFIG_KEYS.aiEndpoint]: $("setting-ai-endpoint").value.trim(),
-      [CONFIG_KEYS.safeBrowsingKey]: $("setting-safe-key").value.trim(),
-      [CONFIG_KEYS.userToken]: $("setting-user-token").value.trim(),
-    },
-  }, () => {
-    showToast("Settings saved locally");
-    loadPlan();
-  });
-});
 
 $("setting-quiet-mode").addEventListener("change", () => {
   quietModeSetting = $("setting-quiet-mode").checked;
@@ -709,8 +618,6 @@ function submitFeedback(verdict) {
   });
 }
 
-loadConfig();
 loadInteractionPreferences();
-loadPlan();
 loadAudit();
 loadResult();

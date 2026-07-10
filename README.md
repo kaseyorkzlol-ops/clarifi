@@ -1,23 +1,6 @@
 # ClariFi
 
-ClariFi is a Chrome extension plus landing page focused on pre-click and sensitive-input protection. The product is intentionally narrow: it tries to stop risky links, credential entry, identity entry, and payment actions before the user does something irreversible.
-
-## MVP Product Spine
-
-- Pre-click link scoring on hover and click.
-- High-risk click interstitial with concrete reasons and a safe override log.
-- Credential, identity, and payment input shield on untrusted pages.
-- Brand impersonation checks for major banks, government portals, delivery flows, and large account platforms.
-- Scam-pattern labels such as phishing login, delivery scam, investment fraud, support scam, and impersonation page.
-- Local audit log plus safe/scam feedback buttons.
-
-## Deliberately Deferred
-
-- Email scanning.
-- QR scanning.
-- Generic chatbot inside the extension.
-- Scam news feed or broad security dashboard.
-- Large settings surface before the core shield proves useful.
+ClariFi is a Chrome extension plus landing page for real-time scam detection and explanation.
 
 ## What Lives Where
 

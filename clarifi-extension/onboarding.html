@@ -9,7 +9,7 @@
 <body>
   <main>
     <header>
-      <span class="mark">C</span>
+      <img class="mark" src="icons/icon128.png" alt="" width="38" height="38">
       <div>
         <p class="eyebrow">ClariFi private beta</p>
         <h1>Protection status</h1>
@@ -25,23 +25,19 @@
         <p>Checks suspicious destinations, sensitive forms, fake permission gates, and scareware locally.</p>
       </article>
       <article>
-        <span id="safe-browsing-status" class="status">Checking</span>
-        <h2>Google Safe Browsing</h2>
-        <p id="safe-browsing-detail">Checking whether a key is configured.</p>
+        <span class="status active">Active</span>
+        <h2>Bundled exact-host blocklist</h2>
+        <p>Uses a cached local threat list to detect known-bad exact host matches without exposing the list to webpages.</p>
       </article>
       <article>
-        <span id="reputation-status" class="status">Checking</span>
-        <h2>Domain reputation</h2>
-        <p id="reputation-detail">Checking the configured ClariFi service.</p>
-      </article>
-      <article>
-        <span id="blocklist-status" class="status">Checking</span>
-        <h2>Personal blocklist</h2>
-        <p id="blocklist-detail">Checking whether an account token is connected.</p>
+        <span class="status active">Active</span>
+        <h2>Quiet browsing policy</h2>
+        <p>Normal login, school, job, scholarship, application, billing, account, and security pages stay quiet unless concrete scam evidence appears.</p>
       </article>
     </section>
 
     <p class="note">Beta software can miss scams or flag safe actions. Verify important payments, logins, and downloads independently.</p>
+    <p class="note"><a href="beta-privacy.html" target="_blank" rel="noopener">Read beta limitations and privacy details</a></p>
     <button id="close-page" type="button">Continue browsing</button>
   </main>
   <script src="onboarding.js"></script>
