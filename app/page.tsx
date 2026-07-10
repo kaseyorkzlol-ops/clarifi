@@ -1,6 +1,8 @@
 import Image from "next/image";
 
-const chromeWebStoreUrl = process.env.NEXT_PUBLIC_CHROME_WEB_STORE_URL || "/clarifi-extension.zip";
+const chromeWebStoreUrl =
+  process.env.NEXT_PUBLIC_CHROME_WEB_STORE_URL ||
+  "https://chromewebstore.google.com/detail/clarifi/ecobdklkmhiegjfddjhimofadfodkohj";
 
 const problemExamples = [
   "Fake CAPTCHA pages asking for notification permission",
