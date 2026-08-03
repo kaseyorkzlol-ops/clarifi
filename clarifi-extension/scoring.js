@@ -523,6 +523,36 @@
       BRAND_LOOKALIKE_CONTEXT_PATTERN.test(text || "");
   }
 
+  function textContainsBrandToken(text, token) {
+    const normalizedText = String(text || "").toLowerCase();
+    const normalizedToken = String(token || "").toLowerCase().trim();
+    if (!normalizedText || !normalizedToken) return false;
+    const escaped = normalizedToken.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    return new RegExp(`(^|[^a-z0-9])${escaped}(?=$|[^a-z0-9])`, "i").test(normalizedText);
+  }
+
+  function textContainsBrandActionProximity(text, token, radius = 160) {
+    const normalizedText = String(text || "").toLowerCase().replace(/\s+/g, " ");
+    const normalizedToken = String(token || "").toLowerCase().trim();
+    if (!normalizedText || !normalizedToken) return false;
+    const escaped = normalizedToken.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const tokenPattern = new RegExp(`(^|[^a-z0-9])${escaped}(?=$|[^a-z0-9])`, "ig");
+    let match;
+    while ((match = tokenPattern.exec(normalizedText))) {
+      const tokenStart = match.index + match[1].length;
+      const localWindow = normalizedText.slice(
+        Math.max(0, tokenStart - radius),
+        Math.min(normalizedText.length, tokenStart + normalizedToken.length + radius)
+      );
+      if (BRAND_CREDENTIAL_ACTION_PATTERN.test(localWindow) ||
+          /\b(?:sign in|log in|login|support|verify|account|restore|unlock|update)\b/i.test(localWindow)) {
+        return true;
+      }
+      if (tokenPattern.lastIndex === match.index) tokenPattern.lastIndex += 1;
+    }
+    return false;
+  }
+
   function labelLooksLikeBrand(label, base) {
     if (!label || !base) return false;
     const normalized = label.replace(/[^a-z0-9]/g, "");
@@ -979,13 +1009,12 @@
     const text = String(visibleText || "").toLowerCase().replace(/\s+/g, " ");
     const matches = [];
     const discussionContext = BRAND_DISCUSSION_CONTEXT_PATTERN.test(text);
-    const credentialAction = BRAND_CREDENTIAL_ACTION_PATTERN.test(text);
 
     BRAND_TARGETS.forEach((target) => {
       const official = target.domains.some((domain) => registrable === domain || host === domain || host.endsWith(`.${domain}`));
       if (official) return;
-      const mentioned = target.tokens.some((token) => text.includes(token.toLowerCase()));
-      const brandLoginAction = mentioned && /\b(?:sign in|log in|login|support|verify|account|restore|unlock|update)\b/i.test(text);
+      const mentioned = target.tokens.some((token) => textContainsBrandToken(text, token));
+      const brandLoginAction = target.tokens.some((token) => textContainsBrandActionProximity(text, token));
       const lookalike = target.domains.some((domain) => {
         const base = domain.split(".")[0].replace(/[^a-z0-9]/g, "");
         const registrableLabel = (registrable || host).split(".")[0].replace(/[^a-z0-9]/g, "");
@@ -1002,7 +1031,7 @@
         isRandomLookingDomain(host, registrable) ||
         SCAM_KEYWORD_URL_PATTERN.test(host);
       if (discussionContext || (!mentioned && !lookalike)) return;
-      if (!lookalikeWithBait && (!credentialAction && !brandLoginAction)) return;
+      if (!lookalikeWithBait && !brandLoginAction) return;
       if (!suspiciousBrandHost) return;
       matches.push({
         brand: target.brand,

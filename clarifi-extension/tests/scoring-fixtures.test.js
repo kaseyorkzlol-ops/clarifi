@@ -671,6 +671,28 @@ const openedGmailLink = scoring.scoreDestination({
 });
 assert.equal(openedGmailLink.level, "High", `opened gmail suspicious link expected High, got ${openedGmailLink.level} (${openedGmailLink.score})`);
 
+const discordLoginWithUnrelatedSlackText = scoring.scoreDestination({
+  url: "https://discord.com/login",
+  visibleText: "Log In to Discord",
+  visibleHost: "",
+  sourceUrl: "https://mail.google.com/mail/u/0/#inbox/FMfcgzQ",
+  localContext: `Log In to Discord. This link is valid for 10 minutes. ${"Routine account information. ".repeat(8)} Slack workspace news from an unrelated quoted message.`,
+  pageType: "email_message",
+});
+assert.ok(!discordLoginWithUnrelatedSlackText.signals.some((signal) => signal.type === "brand-impersonation"), "distant Slack text must not contaminate a Discord login action");
+assert.equal(scoring.shouldShowUserWarning(discordLoginWithUnrelatedSlackText), false, "official Discord login with unrelated Slack text should stay quiet");
+
+const nearbySlackCredentialBait = scoring.scoreDestination({
+  url: "https://slack-account-verify.top/login",
+  visibleText: "Verify your Slack account",
+  visibleHost: "",
+  sourceUrl: "https://mail.google.com/mail/u/0/#inbox/FMfcgzQ",
+  localContext: "Your Slack account is suspended. Sign in and enter your password to restore access.",
+  pageType: "email_message",
+});
+assert.ok(nearbySlackCredentialBait.signals.some((signal) => signal.type === "brand-impersonation"), "nearby Slack credential bait should still emit brand impersonation evidence");
+assert.equal(scoring.shouldShowBlockingModal(nearbySlackCredentialBait), true, "nearby Slack credential bait should remain blocking");
+
 const safeBrowsingMatch = scoring.scoreDestination({
   url: "https://ordinary-looking.example/path",
   visibleText: "Continue",
