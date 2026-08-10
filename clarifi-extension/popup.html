@@ -21,17 +21,30 @@
     </header>
     <div class="protection-status" id="protection-status">Protected - checking this page</div>
 
+    <section class="activity-summary" aria-labelledby="activity-title">
+      <div>
+        <span class="activity-label" id="activity-title">Last 7 days</span>
+        <strong id="activity-pages">Loading activity...</strong>
+      </div>
+      <div class="activity-risk" id="activity-risk">Stored only on this device</div>
+    </section>
+
     <div class="score-section" id="score-section">
       <div class="score-wrap">
         <div class="risk-mark" id="risk-mark" aria-hidden="true">i</div>
-        <div class="score-num" id="score-num">Risk Level --</div>
+        <div class="score-num" id="score-num">Quiet protection</div>
       </div>
       <div class="score-meta">
         <div class="risk-badge" id="risk-badge">Scanning...</div>
+        <div class="scan-freshness" id="scan-freshness">Waiting for completed scan</div>
         <div class="risk-title" id="risk-title">Checking risky interactions</div>
         <div class="risk-evidence" id="risk-evidence" hidden></div>
         <div class="score-desc" id="score-desc">Watching clicks, permissions, downloads, and sensitive forms.</div>
         <div class="scam-type" id="scam-type">Waiting for intent signal</div>
+        <details class="risk-details" id="risk-details">
+          <summary>Show diagnostic details</summary>
+          <div id="risk-details-body">No diagnostic details yet.</div>
+        </details>
       </div>
     </div>
 
@@ -89,6 +102,13 @@
           </span>
           <input id="setting-site-suppressed" type="checkbox">
         </label>
+        <label class="setting-toggle">
+          <span>
+            <strong>Share anonymous usage analytics</strong>
+            <small>Sends URL-free protection and interaction events. Browsing history and page contents are never included.</small>
+          </span>
+          <input id="setting-analytics" type="checkbox">
+        </label>
         <div class="protection-layers" aria-label="Active protection layers">
           <strong>Active protection layers</strong>
           <span>Local interaction-risk checks</span>
@@ -109,6 +129,8 @@
 
   <div class="toast" id="toast"></div>
   <script src="vendor/tldts.min.js"></script>
+  <script src="feature-flags.js"></script>
+  <script src="warning-model.js"></script>
   <script src="scoring.js"></script>
   <script src="popup.js"></script>
 </body>

@@ -27,8 +27,8 @@
   let lastUrl = location.href;
   let computedStyleCache = new WeakMap();
   let elementRectCache = new WeakMap();
-  const approvedInputs = new WeakSet();
-  const approvedForms = new WeakSet();
+  let approvedInputs = new WeakMap();
+  let approvedForms = new WeakMap();
   const approvedLinks = new WeakSet();
   const approvedControls = new WeakSet();
   const pendingLinks = new WeakSet();
@@ -39,6 +39,8 @@
   let quietMode = true;
   let lowRiskSuppressedOnSite = false;
   const CLARIFI_OWNER_ATTR = "data-clarifi-owner";
+  const CLARIFI_FLAG_ATTR = "data-clarifi-flag";
+  const CLARIFI_OWNER_TOKEN_ATTR = "data-clarifi-owner-token";
   // TODO: Move warning UI into Shadow DOM when the UI layer is refactored.
   const CLARIFI_UI_TOKEN = (() => {
     try {
@@ -57,33 +59,42 @@
   let siteSnoozed = false;
   let snoozeStateLoaded = false;
   let snoozeStateHost = "";
+  const APPROVAL_TTL_MS = 60000;
+  const MAX_VISUAL_DESCENDANTS = 80;
+  const MAX_OVERLAY_CANDIDATES = 8;
+  const MAX_PERMISSION_CANDIDATES = 12;
+  const MAX_TOP_LEVEL_CANDIDATES = 48;
+  const TEXT_NODE = 3;
+  const ELEMENT_NODE = 1;
 
   function ensureStyles() {
     if (getOwnedElementById("clarifi-styles")) return;
     const style = document.createElement("style");
     style.id = "clarifi-styles";
     markClariFiOwned(style);
+    const owned = `[${CLARIFI_OWNER_ATTR}="${CSS.escape(CLARIFI_UI_TOKEN)}"]`;
+    const flagged = `[${CLARIFI_OWNER_TOKEN_ATTR}="${CSS.escape(CLARIFI_UI_TOKEN)}"][${CLARIFI_FLAG_ATTR}]`;
     style.textContent = `
-      .clarifi-flagged {
+      ${flagged}.clarifi-flagged {
         outline: 2px solid transparent;
         outline-offset: 3px;
         position: relative;
         cursor: pointer;
         transition: outline-color .2s, background-color .2s;
       }
-      .clarifi-risk-high {
+      ${flagged}.clarifi-risk-high {
         outline-color: #d93025 !important;
         background-color: rgba(217,48,37,.06) !important;
       }
-      .clarifi-risk-medium {
+      ${flagged}.clarifi-risk-medium {
         outline-color: #e37400 !important;
         background-color: rgba(227,116,0,.05) !important;
       }
-      .clarifi-risk-low {
+      ${flagged}.clarifi-risk-low {
         outline-color: #188038 !important;
         background-color: rgba(24,128,56,.04) !important;
       }
-      .clarifi-flagged::after {
+      ${flagged}.clarifi-flagged::after {
         content: attr(data-clarifi-risk);
         position: absolute;
         top: -10px;
@@ -98,12 +109,12 @@
         pointer-events: none;
         text-transform: uppercase;
       }
-      .clarifi-risk-high::after { background:#d93025; }
-      .clarifi-risk-medium::after { background:#e37400; content:"Caution"; }
-      .clarifi-risk-low::after { background:#188038; content:"Note"; }
-      .clarifi-muted { outline-color: transparent !important; background: transparent !important; }
-      .clarifi-muted::after { display:none; }
-      #clarifi-tooltip {
+      ${flagged}.clarifi-risk-high::after { background:#d93025; }
+      ${flagged}.clarifi-risk-medium::after { background:#e37400; content:"Caution"; }
+      ${flagged}.clarifi-risk-low::after { background:#188038; content:"Note"; }
+      ${flagged}.clarifi-muted { outline-color: transparent !important; background: transparent !important; }
+      ${flagged}.clarifi-muted::after { display:none; }
+      ${owned}#clarifi-tooltip {
         position: fixed;
         z-index: 2147483647;
         max-width: 340px;
@@ -118,8 +129,8 @@
         transform: translateY(4px);
         transition: opacity .15s, transform .15s;
       }
-      #clarifi-tooltip.visible { opacity: 1; transform: translateY(0); }
-      #clarifi-tooltip strong {
+      ${owned}#clarifi-tooltip.visible { opacity: 1; transform: translateY(0); }
+      ${owned}#clarifi-tooltip strong {
         display:block;
         margin-bottom:4px;
         color:#4fc3f7;
@@ -127,7 +138,7 @@
         text-transform:uppercase;
         letter-spacing:0;
       }
-      .clarifi-preview-url {
+      ${owned}.clarifi-preview-url {
         color: #9ea3b8;
         display: block;
         max-width: 312px;
@@ -136,7 +147,7 @@
         white-space: nowrap;
         margin-top: 4px;
       }
-      #clarifi-link-sticky {
+      ${owned}#clarifi-link-sticky {
         position: fixed;
         z-index: 2147483647;
         right: 18px;
@@ -150,20 +161,20 @@
         padding: 14px 16px;
         font: 13px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
       }
-      #clarifi-link-sticky strong {
+      ${owned}#clarifi-link-sticky strong {
         display:block;
         margin: 0 26px 5px 0;
         color:#ffa726;
         font-size:12px;
         text-transform:uppercase;
       }
-      #clarifi-link-sticky p { margin:0; color:#cbd1df; }
-      #clarifi-link-sticky.clarifi-sticky-high {
+      ${owned}#clarifi-link-sticky p { margin:0; color:#cbd1df; }
+      ${owned}#clarifi-link-sticky.clarifi-sticky-high {
         border: 2px solid rgba(239,83,80,.78);
         box-shadow: 0 18px 60px rgba(217,48,37,.3);
       }
-      #clarifi-link-sticky.clarifi-sticky-high strong { color:#ff8f8b; }
-      #clarifi-link-sticky button {
+      ${owned}#clarifi-link-sticky.clarifi-sticky-high strong { color:#ff8f8b; }
+      ${owned}#clarifi-link-sticky button {
         position:absolute;
         top:8px;
         right:9px;
@@ -175,7 +186,7 @@
         color:#e8eaf0;
         cursor:pointer;
       }
-      #clarifi-shield {
+      ${owned}#clarifi-shield {
         position: fixed;
         inset: 0;
         z-index: 2147483647;
@@ -185,8 +196,8 @@
         background: rgba(10, 11, 18, .72);
         font: 14px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
       }
-      #clarifi-shield.visible { display: flex; }
-      .clarifi-modal {
+      ${owned}#clarifi-shield.visible { display: flex; }
+      ${owned}.clarifi-modal {
         width: min(420px, calc(100vw - 28px));
         border: 1px solid rgba(255,255,255,.12);
         border-radius: 12px;
@@ -195,26 +206,29 @@
         box-shadow: 0 22px 80px rgba(0,0,0,.38);
         padding: 18px;
       }
-      .clarifi-modal h2 {
+      ${owned}.clarifi-modal h2 {
         margin: 0 0 8px;
         font-size: 18px;
         line-height: 1.2;
       }
-      .clarifi-modal p { margin: 0 0 12px; color: #aab1c4; }
-      .clarifi-modal .clarifi-modal-guidance { color: #e8eaf0; font-weight: 650; }
-      .clarifi-modal ul { margin: 0 0 14px 18px; padding: 0; color: #cbd1df; }
-      .clarifi-modal li { margin: 4px 0; }
-      .clarifi-modal-actions { display: flex; gap: 8px; justify-content: flex-end; }
-      .clarifi-modal button {
+      ${owned}.clarifi-modal p { margin: 0 0 12px; color: #aab1c4; }
+      ${owned}.clarifi-modal .clarifi-modal-guidance { color: #e8eaf0; font-weight: 650; }
+      ${owned}.clarifi-modal-label { display:block; margin: 12px 0 4px; color:#8f97aa; font-size:10px; font-weight:800; text-transform:uppercase; }
+      ${owned}.clarifi-modal-details { margin: 10px 0; color:#8f97aa; font-size:11px; }
+      ${owned}.clarifi-modal-details summary { cursor:pointer; font-weight:750; }
+      ${owned}.clarifi-modal ul { margin: 0 0 14px 18px; padding: 0; color: #cbd1df; }
+      ${owned}.clarifi-modal li { margin: 4px 0; }
+      ${owned}.clarifi-modal-actions { display: flex; gap: 8px; justify-content: flex-end; }
+      ${owned}.clarifi-modal button {
         border-radius: 8px;
         border: 1px solid rgba(255,255,255,.12);
         padding: 8px 10px;
         font-weight: 800;
         cursor: pointer;
       }
-      .clarifi-cancel { background: #25273b; color: #e8eaf0; }
-      .clarifi-proceed { background: rgba(217,48,37,.14); color: #ff8f8b; }
-      .clarifi-warning-feedback {
+      ${owned}.clarifi-cancel { background: #25273b; color: #e8eaf0; }
+      ${owned}.clarifi-proceed { background: rgba(217,48,37,.14); color: #ff8f8b; }
+      ${owned}.clarifi-warning-feedback {
         display: grid;
         grid-template-columns: 1fr 1fr;
         gap: 7px;
@@ -222,18 +236,18 @@
         padding-top: 12px;
         border-top: 1px solid rgba(255,255,255,.09);
       }
-      .clarifi-warning-feedback span {
+      ${owned}.clarifi-warning-feedback span {
         grid-column: 1 / -1;
         color: #9ea3b8;
         font-size: 11px;
       }
-      .clarifi-warning-feedback button {
+      ${owned}.clarifi-warning-feedback button {
         padding: 6px 8px;
         background: #22243a;
         color: #cbd1df;
         font-size: 11px;
       }
-      #clarifi-page-warning {
+      ${owned}#clarifi-page-warning {
         position: fixed;
         z-index: 2147483647;
         top: 18px;
@@ -248,16 +262,16 @@
         padding: 14px 16px;
         font: 13px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
       }
-      #clarifi-page-warning strong {
+      ${owned}#clarifi-page-warning strong {
         display: block;
         margin: 0 26px 6px 0;
         color: #ff8f8b;
         font-size: 13px;
         text-transform: uppercase;
       }
-      #clarifi-page-warning p { margin: 0 0 8px; color: #cbd1df; }
-      #clarifi-page-warning ul { margin: 0; padding: 0 0 0 18px; color: #aab1c4; }
-      #clarifi-page-warning button {
+      ${owned}#clarifi-page-warning p { margin: 0 0 8px; color: #cbd1df; }
+      ${owned}#clarifi-page-warning ul { margin: 0; padding: 0 0 0 18px; color: #aab1c4; }
+      ${owned}#clarifi-page-warning button {
         position: absolute;
         top: 9px;
         right: 10px;
@@ -271,7 +285,7 @@
         font-size: 16px;
         line-height: 1;
       }
-      #clarifi-danger-frame {
+      ${owned}#clarifi-danger-frame {
         position: fixed;
         inset: 0;
         z-index: 2147483645;
@@ -279,22 +293,21 @@
         box-shadow: inset 0 0 32px rgba(217,48,37,.28);
         pointer-events: none;
       }
+      @media (prefers-reduced-motion: reduce) {
+        ${flagged}.clarifi-flagged, ${owned}#clarifi-tooltip { transition: none !important; }
+      }
     `;
     document.head.appendChild(style);
   }
 
   function clearFlags() {
-    document.querySelectorAll(".clarifi-flagged").forEach((node) => {
+    document.querySelectorAll(`[${CLARIFI_OWNER_TOKEN_ATTR}="${CSS.escape(CLARIFI_UI_TOKEN)}"][${CLARIFI_FLAG_ATTR}]`).forEach((node) => {
       node.classList.remove("clarifi-flagged", "clarifi-risk-high", "clarifi-risk-medium", "clarifi-risk-low", "clarifi-muted");
       delete node.dataset.clarifiFlag;
       delete node.dataset.clarifiRisk;
       delete node.dataset.clarifiReason;
-    });
-    document.querySelectorAll(".clarifi-risk-high,.clarifi-risk-medium,.clarifi-risk-low,.clarifi-muted").forEach((node) => {
-      node.classList.remove("clarifi-risk-high", "clarifi-risk-medium", "clarifi-risk-low", "clarifi-muted");
-      delete node.dataset.clarifiFlag;
-      delete node.dataset.clarifiRisk;
-      delete node.dataset.clarifiReason;
+      node.removeAttribute(CLARIFI_FLAG_ATTR);
+      node.removeAttribute(CLARIFI_OWNER_TOKEN_ATTR);
     });
   }
 
@@ -314,15 +327,44 @@
   function visibleText(node) {
     if (!node) return "";
     if (node.matches?.("input,textarea,select,option")) return "";
-    let textSource = node.textContent || "";
-    if (node.querySelector?.("input,textarea,select,option")) {
-      const clone = node.cloneNode(true);
-      // Privacy guard: ordinary evidence may describe field labels/placeholders,
-      // but it must never include user-entered or preset form control values.
-      clone.querySelectorAll("input,textarea,select,option").forEach((element) => element.remove());
-      textSource = clone.textContent || "";
+    return boundedVisibleText(node, 1600);
+  }
+
+  function shouldSkipEvidenceNode(node) {
+    if (!node) return true;
+    const element = node.nodeType === ELEMENT_NODE ? node : node.parentElement;
+    if (!element) return true;
+    if (isClariFiUiElement(element) || isDemoOrExampleElement(element)) return true;
+    if (element.matches?.("script,style,noscript,template,input,textarea,select,option")) return true;
+    if (element.hidden || element.getAttribute?.("aria-hidden") === "true") return true;
+    return false;
+  }
+
+  function boundedVisibleText(root, maxLength = 2200, maxNodes = 260) {
+    if (!root || shouldSkipEvidenceNode(root)) return "";
+    const pieces = [];
+    let visited = 0;
+    const push = (value) => {
+      if (!value || pieces.join(" ").length >= maxLength) return;
+      pieces.push(String(value));
+    };
+    if (root.nodeType === TEXT_NODE) {
+      push(root.textContent || "");
+    } else {
+      const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT, {
+        acceptNode(candidate) {
+          if (++visited > maxNodes) return NodeFilter.FILTER_REJECT;
+          if (shouldSkipEvidenceNode(candidate)) return NodeFilter.FILTER_REJECT;
+          if (candidate.nodeType === ELEMENT_NODE) return NodeFilter.FILTER_SKIP;
+          return NodeFilter.FILTER_ACCEPT;
+        },
+      });
+      let current;
+      while ((current = walker.nextNode()) && pieces.join(" ").length < maxLength && visited <= maxNodes) {
+        push(current.textContent || "");
+      }
     }
-    return String(textSource).trim().replace(/\s+/g, " ");
+    return pieces.join(" ").replace(/\s+/g, " ").trim().slice(0, maxLength);
   }
 
   function isClariFiUiElement(node) {
@@ -354,15 +396,7 @@
 
   function evidenceText(node, maxLength = 1600) {
     if (!node || isClariFiUiElement(node) || isDemoOrExampleElement(node)) return "";
-    const skipSelector = isTrustedClariFiDemoOrigin()
-      ? `${ownedSelector()},[data-clarifi-demo='true'],[data-clarifi-example='true']`
-      : ownedSelector();
-    if (!node.querySelector?.(skipSelector)) {
-      return visibleText(node).slice(0, maxLength);
-    }
-    const clone = node.cloneNode(true);
-    clone.querySelectorAll(skipSelector).forEach((element) => element.remove());
-    return visibleText(clone).slice(0, maxLength);
+    return boundedVisibleText(node, maxLength);
   }
 
   function readableUrlTokens(value) {
@@ -387,10 +421,9 @@
     if (!node || isClariFiUiElement(node) || isDemoOrExampleElement(node)) return "";
     const pieces = [evidenceText(node, maxLength)];
     const descendants = node.querySelectorAll
-      ? [...node.querySelectorAll("img,svg,canvas,video,source,[aria-label],[title],[role='img'],button,[role='button'],input,textarea,select")]
-      : [];
-    const elements = [node, ...descendants];
-    elements.slice(0, 80).forEach((el) => {
+      ? node.querySelectorAll("img,svg,canvas,video,source,[aria-label],[title],[role='img'],button,[role='button'],input,textarea,select")
+      : null;
+    const inspectElement = (el) => {
       if (isClariFiUiElement(el) || isDemoOrExampleElement(el)) return;
       [
         "alt",
@@ -414,7 +447,11 @@
           [...background.matchAll(/url\(["']?([^"')]+)["']?\)/gi)].forEach((match) => pieces.push(readableUrlTokens(match[1])));
         }
       } catch (_) {}
-    });
+    };
+    inspectElement(node);
+    for (let index = 0; descendants && index < descendants.length && index < MAX_VISUAL_DESCENDANTS; index += 1) {
+      inspectElement(descendants[index]);
+    }
     return pieces.join(" ").replace(/\s+/g, " ").trim().slice(0, maxLength);
   }
 
@@ -440,7 +477,7 @@
         : [];
       lowRiskSuppressedOnSite = sites.includes(currentHost());
       if (quietMode || lowRiskSuppressedOnSite || ClariFiScoring.isTrusted(location.href)) {
-        document.querySelectorAll(".clarifi-risk-low").forEach((node) => {
+        document.querySelectorAll(`[${CLARIFI_OWNER_TOKEN_ATTR}="${CSS.escape(CLARIFI_UI_TOKEN)}"][${CLARIFI_FLAG_ATTR}].clarifi-risk-low`).forEach((node) => {
           node.classList.remove("clarifi-flagged", "clarifi-risk-low");
           delete node.dataset.clarifiFlag;
           delete node.dataset.clarifiRisk;
@@ -566,7 +603,7 @@
   }
 
   function flagNode(flags, node, signal) {
-    if (!node || node.dataset.clarifiFlag) return;
+    if (!node || node.getAttribute(CLARIFI_OWNER_TOKEN_ATTR) === CLARIFI_UI_TOKEN) return;
     if (
       signal.level === "Low" &&
       (quietMode || lowRiskSuppressedOnSite || ClariFiScoring.isTrusted(location.href))
@@ -577,8 +614,18 @@
     node.dataset.clarifiFlag = signal.type;
     node.dataset.clarifiRisk = inlineRiskLabel(signal.level);
     node.dataset.clarifiReason = signal.detail || signal.reason;
+    node.setAttribute(CLARIFI_OWNER_TOKEN_ATTR, CLARIFI_UI_TOKEN);
+    node.setAttribute(CLARIFI_FLAG_ATTR, signal.type);
     node.classList.add("clarifi-flagged", `clarifi-risk-${signal.level.toLowerCase()}`);
     if (muted) node.classList.add("clarifi-muted");
+  }
+
+  function closestOwnedFlag(node) {
+    const flagged = node?.closest?.(".clarifi-flagged");
+    return flagged?.getAttribute?.(CLARIFI_OWNER_TOKEN_ATTR) === CLARIFI_UI_TOKEN &&
+      flagged?.hasAttribute?.(CLARIFI_FLAG_ATTR)
+      ? flagged
+      : null;
   }
 
   function isOverlayLikeElement(el) {
@@ -605,18 +652,22 @@
   function hasScarewareActionPattern(text) {
     const normalized = String(text || "").replace(/\s+/g, " ");
     const securityClaim = /virus|viruses|malware|infected|virus threat|compromised websites?|security warning|safety warning|security vulnerability|known vulnerabilities?|out of date|outdated|browser locked/i.test(normalized);
-    const forcedAction = /run (?:a )?(?:quick|security|virus|malware) scan|scan now|download|install|update now|remove|clean|call (?:now|support)|enable notifications?|click allow/i.test(normalized);
+    const forcedAction = /run (?:a )?(?:quick|security|virus|malware) scan|scan now|download|install|update now|remove|clean|call (?:now|support)|enable notifications?|click allow|\bproceed\b|renew (?:now|your (?:subscription|protection))|activate protection|fix now|resolve now/i.test(normalized);
     return securityClaim && forcedAction;
   }
 
   function collectPopupCandidates({ sparsePage = false } = {}) {
     const candidates = new Set();
-    document.querySelectorAll("[role='dialog'],dialog,.modal,.popup,.overlay,.interstitial,[aria-modal='true'],[class*='modal'],[class*='popup'],[class*='overlay']").forEach((el) => {
+    const overlayNodes = document.querySelectorAll("[role='dialog'],dialog,.modal,.popup,.overlay,.interstitial,[aria-modal='true'],[class*='modal'],[class*='popup'],[class*='overlay']");
+    for (let index = 0; index < overlayNodes.length && candidates.size < MAX_OVERLAY_CANDIDATES; index += 1) {
+      const el = overlayNodes[index];
       if (!isClariFiUiElement(el) && !isDemoOrExampleElement(el)) candidates.add(el);
-    });
-    [...(document.body?.children || [])].forEach((el) => {
+    }
+    const bodyChildren = document.body?.children || [];
+    for (let index = 0; index < bodyChildren.length && candidates.size < MAX_OVERLAY_CANDIDATES; index += 1) {
+      const el = bodyChildren[index];
       if (isOverlayLikeElement(el)) candidates.add(el);
-    });
+    }
     if (sparsePage && document.body) {
       const bodyText = visualEvidenceText(document.body, 2200);
       if (hasScarewareActionPattern(bodyText)) candidates.add(document.body);
@@ -625,16 +676,18 @@
       const text = visualEvidenceText(el, 2200);
       const sparseScareware = sparsePage && el === document.body && hasScarewareActionPattern(text);
       return text.length >= 12 && (isOverlayLikeElement(el) || sparseScareware || hasVisualSurface(el)) && /allow|robot|captcha|human verification|suspicious traffic|ddos[-\s]?guard|notification|vpn|download|install|update now|out of date|outdated|known vulnerabilities?|virus|viruses|malware|infected|support|remote access|call now|gift card|wire transfer|crypto|browser locked|security warning|safety warning|quick scan/i.test(text);
-    }).slice(0, 8);
+    }).slice(0, MAX_OVERLAY_CANDIDATES);
   }
 
   function hasPermissionActionControl(el) {
     const container = closestMeaningfulContainer(el);
-    return [...container.querySelectorAll("button,[role='button'],input[type='button'],input[type='submit']")].some((control) =>
-      !isClariFiUiElement(control) &&
-      !isDemoOrExampleElement(control) &&
-      /\b(?:allow|enable notifications?|continue|verify|start|watch|unlock|open|scan|check)\b/i.test(visualEvidenceText(control, 500))
-    );
+    const controls = container.querySelectorAll("button,[role='button'],input[type='button'],input[type='submit']");
+    for (let index = 0; index < controls.length && index < 24; index += 1) {
+      const control = controls[index];
+      if (!isClariFiUiElement(control) && !isDemoOrExampleElement(control) &&
+        /\b(?:allow|enable notifications?|continue|verify|start|watch|unlock|open|scan|check)\b/i.test(visualEvidenceText(control, 500))) return true;
+    }
+    return false;
   }
 
   function permissionCandidateContext(el) {
@@ -645,8 +698,10 @@
 
   function collectPermissionTrapCandidates({ pageType, sparsePage }) {
     const candidates = new Set();
-    document.querySelectorAll("h1,h2,h3,p,main,[role='main'],section,[role='dialog'],dialog").forEach((el) => {
-      if (isClariFiUiElement(el) || isDemoOrExampleElement(el)) return;
+    const nodes = document.querySelectorAll("h1,h2,h3,p,main,[role='main'],section,[role='dialog'],dialog");
+    for (let index = 0; index < nodes.length && index < MAX_PERMISSION_CANDIDATES; index += 1) {
+      const el = nodes[index];
+      if (isClariFiUiElement(el) || isDemoOrExampleElement(el)) continue;
       const text = visualEvidenceText(el, 1800);
       const contextText = permissionCandidateContext(el).slice(0, 2600);
       const overlayLike = isOverlayLikeElement(el);
@@ -658,7 +713,7 @@
         sparsePage,
         actionControl,
       })) candidates.add(el);
-    });
+    }
     if (document.body && !isPassiveSurface(pageType)) {
       const bodyText = visualEvidenceText(document.body, 4000);
       if (ClariFiScoring.hasNotificationPermissionTrap(bodyText, { sparsePage, pageType })) candidates.add(document.body);
@@ -676,18 +731,30 @@
 
   function flagOpaqueActionLinks(flags, passiveSurface) {
     if (passiveSurface) return;
-    [...document.querySelectorAll("a[href]")]
-      .filter((anchor) => anchor.href?.startsWith("http") && /\b(?:watch|play|stream)\b/i.test(visibleText(anchor)))
-      .slice(0, 60)
-      .forEach((anchor) => {
-        const result = localLinkResult(anchor);
-        if (!ClariFiScoring.shouldShowRiskIndicator(result)) return;
-        const signal = result.signals?.find((item) => item.type === "opaque-destination");
-        if (signal) flagNode(flags, anchor, signal);
-      });
+    const anchors = document.querySelectorAll("a[href]");
+    let examined = 0;
+    for (let index = 0; index < anchors.length && examined < 60; index += 1) {
+      const anchor = anchors[index];
+      if (!anchor.href?.startsWith("http") || !/\b(?:watch|play|stream)\b/i.test(visibleText(anchor))) continue;
+      examined += 1;
+      const result = localLinkResult(anchor);
+      if (!ClariFiScoring.shouldShowRiskIndicator(result)) continue;
+      const signal = result.signals?.find((item) => item.type === "opaque-destination");
+      if (signal) flagNode(flags, anchor, signal);
+    }
+  }
+
+  function shouldSkipFrameScan() {
+    if (IS_TOP_FRAME) return false;
+    if (location.href === "about:blank" && !document.body?.textContent?.trim()) return true;
+    const root = document.documentElement;
+    if (!root || root.hidden || root.getAttribute("aria-hidden") === "true") return true;
+    const interactive = document.querySelector("a[href],button,[role='button'],input,form,[role='dialog'],dialog");
+    return !interactive && (document.body?.textContent || "").trim().length < 80;
   }
 
   function scanPage() {
+    if (shouldSkipFrameScan()) return;
     if (!snoozeStateLoaded || snoozeStateHost !== currentHost()) {
       refreshSessionSnooze(() => {
         if (!siteSnoozed) scanPage();
@@ -956,6 +1023,18 @@
 
   function localLinkResult(anchor) {
     const text = visibleText(anchor).slice(0, 200);
+    const context = localContextFor(anchor);
+    if (/\b(?:add to (?:chrome|edge|firefox|opera|browser)|get (?:the )?(?:chrome|edge|firefox|browser )?extension|install (?:the |this )?(?:chrome|edge|firefox|browser )?extension)\b/i.test(text)) {
+      return ClariFiScoring.scoreInteractionRisk({
+        type: "install_extension",
+        url: location.href,
+        sourceUrl: location.href,
+        destinationUrl: anchor.href,
+        visibleText: text,
+        localText: context,
+        pageType: currentPageType(),
+      });
+    }
     const downloadLike = isDownloadLikeAnchor(anchor);
     return ClariFiScoring.scoreInteractionRisk({
       type: downloadLike ? "download" : "link_hover",
@@ -964,7 +1043,7 @@
       visibleText: text,
       visibleHost: visibleHostFromText(text),
       sourceUrl: location.href,
-      localText: localContextFor(anchor),
+      localText: context,
       pageType: currentPageType(),
       externalSignals: [],
     });
@@ -993,12 +1072,64 @@
     });
   }
 
+  function destinationForActionableControl(control) {
+    if (!control) return "";
+    const anchor = control.closest?.("a[href]");
+    if (anchor?.href) return anchor.href;
+    const explicitFormAction = control.form?.getAttribute?.("action");
+    if (explicitFormAction) {
+      try {
+        const resolved = new URL(explicitFormAction, location.href);
+        if (["http:", "https:"].includes(resolved.protocol)) return resolved.href;
+      } catch (_) {}
+    }
+    for (const name of ["data-href", "data-url", "data-destination", "data-target-url", "formaction"]) {
+      const value = control.getAttribute?.(name);
+      if (!value) continue;
+      try {
+        const resolved = new URL(value, location.href);
+        if (["http:", "https:"].includes(resolved.protocol)) return resolved.href;
+      } catch (_) {}
+    }
+    return "";
+  }
+
+  function extensionInstallControlResult(control) {
+    if (!control || isClariFiUiElement(control) || isDemoOrExampleElement(control)) return null;
+    const visibleText = visualEvidenceText(control, 300);
+    if (!/\b(?:add to (?:chrome|edge|firefox|opera|browser)|get (?:the )?(?:chrome|edge|firefox|browser )?extension|install (?:the |this )?(?:chrome|edge|firefox|browser )?extension)\b/i.test(visibleText)) return null;
+    return ClariFiScoring.scoreInteractionRisk({
+      type: "install_extension",
+      url: location.href,
+      sourceUrl: location.href,
+      destinationUrl: destinationForActionableControl(control),
+      visibleText,
+      localText: localContextFor(control),
+      pageType: currentPageType(),
+    });
+  }
+
   function appendText(parent, tag, text, className) {
-    const node = document.createElement(tag);
+    const node = markClariFiOwned(document.createElement(tag));
     if (className) node.className = className;
     node.textContent = String(text || "");
     parent.appendChild(node);
     return node;
+  }
+
+  function warningFor(result) {
+    if (globalThis.ClariFiFeatures?.isEnabled("calmIntervention") && globalThis.ClariFiWarnings) {
+      return result.warning || ClariFiWarnings.normalize(result);
+    }
+    const explanation = result.primaryRisk || ClariFiScoring.primaryRiskExplanation(result);
+    return {
+      state: result.level === "High" ? "stop" : result.level === "Medium" ? "caution" : "quiet",
+      headline: explanation.title,
+      trigger: explanation.what,
+      consequence: explanation.action || result.recommendation || "",
+      recommendedAction: { label: "Stay here" },
+      details: { score: result.score || 0, level: result.level || "Low", explanation: explanation.action || "" },
+    };
   }
 
   function showPageWarning(result) {
@@ -1012,13 +1143,14 @@
       markClariFiOwned(warning);
       document.body.appendChild(warning);
     }
-    const explanation = result.primaryRisk || ClariFiScoring.primaryRiskExplanation(result);
+    const warningModel = warningFor(result);
     warning.replaceChildren();
     const dismiss = appendText(warning, "button", "x");
     dismiss.type = "button";
     dismiss.setAttribute("aria-label", "Dismiss ClariFi warning");
-    appendText(warning, "strong", explanation.title);
-    appendText(warning, "p", `${explanation.what} ${explanation.action}`.trim());
+    appendText(warning, "strong", warningModel.headline);
+    appendText(warning, "p", warningModel.trigger);
+    appendText(warning, "p", warningModel.consequence);
     dismiss.addEventListener("click", () => warning.remove(), { once: true });
   }
 
@@ -1033,6 +1165,8 @@
 
   function showDecisionModal(result, onProceed, options = {}) {
     if (siteSnoozed) return;
+    const previouslyFocused = options.restoreFocusElement || document.activeElement;
+    if (options.blurActive !== false && document.activeElement?.blur) document.activeElement.blur();
     getOwnedElementById("clarifi-page-warning")?.remove();
     getOwnedElementById("clarifi-link-sticky")?.remove();
     let shield = getOwnedElementById("clarifi-shield");
@@ -1043,23 +1177,33 @@
       document.body.appendChild(shield);
     }
     const explanation = result.primaryRisk || ClariFiScoring.primaryRiskExplanation(result);
+    const warningModel = warningFor(result);
     shield.replaceChildren();
-    const modal = document.createElement("div");
+    const modal = markClariFiOwned(document.createElement("div"));
     modal.className = "clarifi-modal";
     modal.setAttribute("role", "dialog");
     modal.setAttribute("aria-modal", "true");
-    modal.setAttribute("aria-label", "ClariFi risk warning");
-    appendText(modal, "h2", options.heading || explanation.title);
-    appendText(modal, "p", explanation.what);
-    appendText(modal, "p", explanation.action || result.recommendation, "clarifi-modal-guidance");
-    const actions = document.createElement("div");
+    modal.setAttribute("aria-label", `ClariFi ${warningModel.state} guidance`);
+    appendText(modal, "h2", options.heading || warningModel.headline);
+    appendText(modal, "span", "What ClariFi noticed", "clarifi-modal-label");
+    appendText(modal, "p", warningModel.trigger);
+    appendText(modal, "span", "What could happen", "clarifi-modal-label");
+    appendText(modal, "p", warningModel.consequence);
+    appendText(modal, "span", "Safest next step", "clarifi-modal-label");
+    appendText(modal, "p", warningModel.recommendedAction.label, "clarifi-modal-guidance");
+    const details = markClariFiOwned(document.createElement("details"));
+    details.className = "clarifi-modal-details";
+    appendText(details, "summary", "Show diagnostic details");
+    appendText(details, "p", `Score ${warningModel.details.score}/100 · ${warningModel.details.level}. ${warningModel.details.explanation}`.trim());
+    modal.appendChild(details);
+    const actions = markClariFiOwned(document.createElement("div"));
     actions.className = "clarifi-modal-actions";
     const cancel = appendText(actions, "button", options.cancelLabel || "Stay here", "clarifi-cancel");
     cancel.type = "button";
     const proceed = appendText(actions, "button", options.proceedLabel || "Proceed anyway", "clarifi-proceed");
     proceed.type = "button";
     modal.appendChild(actions);
-    const feedback = document.createElement("div");
+    const feedback = markClariFiOwned(document.createElement("div"));
     feedback.className = "clarifi-warning-feedback";
     appendText(feedback, "span", "Was this warning accurate?");
     const correct = appendText(feedback, "button", "Correct warning");
@@ -1069,13 +1213,43 @@
     modal.appendChild(feedback);
     shield.appendChild(modal);
     shield.classList.add("visible");
-    cancel.addEventListener("click", () => {
+    const closeModal = ({ restore = false } = {}) => {
       shield.classList.remove("visible");
+      shield.removeEventListener("keydown", trapKeys, true);
+      if (restore && previouslyFocused?.isConnected && typeof previouslyFocused.focus === "function") {
+        setTimeout(() => previouslyFocused.focus(), 0);
+      }
+    };
+    const trapKeys = (event) => {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        closeModal();
+        options.onCancel?.();
+        return;
+      }
+      if (event.key !== "Tab") return;
+      const focusables = [...modal.querySelectorAll("button,[href],input,select,textarea,[tabindex]:not([tabindex='-1'])")]
+        .filter((el) => !el.disabled && el.offsetParent !== null);
+      if (!focusables.length) return;
+      const first = focusables[0];
+      const last = focusables[focusables.length - 1];
+      if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault();
+        first.focus();
+      }
+    };
+    shield.addEventListener("keydown", trapKeys, true);
+    cancel.addEventListener("click", () => {
+      closeModal();
       options.onCancel?.();
     }, { once: true });
     proceed.addEventListener("click", () => {
       chrome.runtime.sendMessage({ type: "LOG_OVERRIDE", url: result.url, score: result.score, level: result.level, scamType: result.scamType });
-      shield.classList.remove("visible");
+      closeModal({ restore: Boolean(options.restoreFocusOnProceed) });
       onProceed();
     }, { once: true });
     correct.addEventListener("click", () => {
@@ -1102,26 +1276,165 @@
       });
       incorrect.textContent = "Saved";
     }, { once: true });
+    setTimeout(() => cancel.focus(), 0);
   }
 
   function shouldInterceptClick(anchor, result) {
     return ClariFiScoring.shouldInterceptLink(result);
   }
 
-  function shouldRespectNativeClick(event, anchor) {
+  function shouldRespectNativeClick(event) {
     return ClariFiScoring.shouldPreserveNativeClick({
       button: event.button,
       ctrlKey: event.ctrlKey,
       metaKey: event.metaKey,
       shiftKey: event.shiftKey,
       altKey: event.altKey,
-      download: anchor.hasAttribute("download"),
     });
   }
 
-  function navigateAnchor(anchor) {
-    if (anchor.target && anchor.target !== "_self") window.open(anchor.href, anchor.target, "noopener");
-    else location.assign(anchor.href);
+  function navigationIntent(event, anchor) {
+    const newContext = event.button === 1 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey ||
+      (anchor.target && anchor.target !== "_self");
+    return {
+      target: anchor.target || "_self",
+      newContext,
+      newWindow: Boolean(event.shiftKey),
+    };
+  }
+
+  function navigateAnchor(anchor, intent = {}) {
+    if (intent.newContext || (anchor.target && anchor.target !== "_self")) {
+      const target = intent.newWindow ? "_blank" : (intent.target || "_blank");
+      window.open(anchor.href, target, "noopener");
+      return;
+    }
+    location.assign(anchor.href);
+  }
+
+  function interceptAnchorNavigation(event) {
+    const anchor = event.target?.closest?.("a[href]");
+    if (!shouldEvaluateAnchor(anchor)) return false;
+    if (shouldRespectNativeClick(event)) return false;
+    if (approvedLinks.has(anchor)) {
+      approvedLinks.delete(anchor);
+      return false;
+    }
+    const result = localLinkResult(anchor);
+    if (!shouldInterceptClick(anchor, result)) return false;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    const intent = navigationIntent(event, anchor);
+    showDecisionModal(result, () => navigateAnchor(anchor, intent));
+    return true;
+  }
+
+  function sensitiveFieldTypesFor(formOrInput) {
+    const fields = formOrInput?.matches?.("form")
+      ? [...formOrInput.querySelectorAll("input,textarea,select")]
+      : [formOrInput].filter(Boolean);
+    return fields
+      .map((field) => `${field.type || ""} ${fieldLabel(field)}`)
+      .filter((label) => SENSITIVE_FORM_FIELDS.some((rx) => rx.test(label)))
+      .sort();
+  }
+
+  function hashText(value) {
+    let hash = 0;
+    const text = String(value || "");
+    for (let i = 0; i < text.length; i += 1) hash = ((hash << 5) - hash + text.charCodeAt(i)) | 0;
+    return String(hash >>> 0);
+  }
+
+  function approvalFingerprint(target, result, contextText = "") {
+    const form = target?.matches?.("form") ? target : target?.form || null;
+    return [
+      location.href,
+      form?.action || "",
+      sensitiveFieldTypesFor(form || target).join("|"),
+      hashText(`${contextText || ""}|${(result?.signals || []).map((signal) => `${signal.type}:${signal.level}:${signal.label}`).join("|")}`),
+    ].join("||");
+  }
+
+  function approveOnce(store, target, fingerprint) {
+    store.set(target, { fingerprint, expiresAt: Date.now() + APPROVAL_TTL_MS });
+  }
+
+  function consumeApproval(store, target, fingerprint) {
+    const approval = store.get(target);
+    if (!approval) return false;
+    store.delete(target);
+    return approval.fingerprint === fingerprint && approval.expiresAt >= Date.now();
+  }
+
+  function hasValidApproval(store, target, fingerprint) {
+    const approval = store.get(target);
+    if (!approval) return false;
+    if (approval.fingerprint === fingerprint && approval.expiresAt >= Date.now()) return true;
+    store.delete(target);
+    return false;
+  }
+
+  function sensitiveInputResult(input) {
+    if (!input || muted) return null;
+    const label = fieldLabel(input);
+    const sensitive = input.type === "password" || SENSITIVE_FORM_FIELDS.some((rx) => rx.test(label));
+    if (!sensitive) return null;
+    const pageType = currentPageType();
+    const formText = localContextFor(input);
+    const result = ClariFiScoring.scoreInteractionRisk({
+      type: "sensitive_input",
+      url: location.href,
+      currentUrl: location.href,
+      formActionUrl: input.form?.action || "",
+      localText: formText,
+      fieldTypes: [label, input.type],
+      pageType,
+    });
+    if (result.level !== "High") return null;
+    result.url = location.href;
+    result.scamType = result.scamType || "credential or payment shield";
+    return { result, formText, fingerprint: approvalFingerprint(input, result, formText) };
+  }
+
+  function blockSensitiveInputIntent(event) {
+    if (siteSnoozed) return;
+    const input = event.target?.closest?.("input, textarea");
+    const scored = sensitiveInputResult(input);
+    if (!input || !scored) return;
+    if (hasValidApproval(approvedInputs, input, scored.fingerprint)) {
+      return;
+    }
+    event.preventDefault?.();
+    event.stopImmediatePropagation?.();
+    input.blur();
+    showDecisionModal(scored.result, () => {
+      approveOnce(approvedInputs, input, scored.fingerprint);
+      input.focus();
+    }, {
+      restoreFocusElement: input,
+      restoreFocusOnProceed: true,
+    });
+  }
+
+  function endInputApproval(input) {
+    if (input) approvedInputs.delete(input);
+  }
+
+  function endFormApprovals(form) {
+    if (!form) return;
+    approvedForms.delete(form);
+    const fields = form.querySelectorAll?.("input,textarea,select") || [];
+    for (let index = 0; index < fields.length; index += 1) endInputApproval(fields[index]);
+  }
+
+  function invalidateApprovalsForNode(node) {
+    const element = node?.nodeType === TEXT_NODE ? node.parentElement : node;
+    if (!element || isClariFiUiElement(element)) return;
+    const input = element.matches?.("input,textarea,select") ? element : element.closest?.("input,textarea,select");
+    if (input) endInputApproval(input);
+    const form = element.matches?.("form") ? element : element.closest?.("form");
+    if (form) endFormApprovals(form);
   }
 
   if (!window.__clarifiInjected) {
@@ -1132,7 +1445,7 @@
 
     document.addEventListener("mouseover", (event) => {
       if (siteSnoozed) return;
-      const flagged = event.target.closest(".clarifi-flagged");
+      const flagged = closestOwnedFlag(event.target);
       if (flagged && !flagged.classList.contains("clarifi-muted")) {
         tooltip.replaceChildren();
         appendText(tooltip, "strong", `${flagged.dataset.clarifiRisk} - ${flagged.dataset.clarifiFlag}`);
@@ -1140,6 +1453,10 @@
         tooltip.classList.add("visible");
         return;
       }
+      const control = event.target?.closest?.("button,[role='button'],input[type='button'],input[type='submit'],a[href]");
+      const installResult = extensionInstallControlResult(control);
+      const installSignal = installResult?.signals?.find((signal) => signal.type === "unverified-extension-install");
+      if (installSignal && ClariFiScoring.shouldShowRiskIndicator(installResult)) flagNode([], control, installSignal);
     }, true);
 
     document.addEventListener("mousemove", (event) => {
@@ -1147,7 +1464,17 @@
     }, true);
 
     document.addEventListener("mouseout", (event) => {
-      if (!event.target.closest(".clarifi-flagged")) tooltip.classList.remove("visible");
+      if (!closestOwnedFlag(event.target)) tooltip.classList.remove("visible");
+    }, true);
+
+    document.addEventListener("pointerdown", blockSensitiveInputIntent, true);
+    document.addEventListener("keydown", (event) => {
+      if (event.key === "Tab" || event.key === "Enter" || event.key.length === 1) blockSensitiveInputIntent(event);
+    }, true);
+    document.addEventListener("beforeinput", blockSensitiveInputIntent, true);
+    document.addEventListener("blur", (event) => {
+      const input = event.target?.closest?.("input, textarea");
+      if (input) endInputApproval(input);
     }, true);
 
     document.addEventListener("click", (event) => {
@@ -1167,32 +1494,20 @@
         });
         return;
       }
+      if (interceptAnchorNavigation(event)) return;
       const anchor = event.target.closest("a[href]");
-      if (shouldEvaluateAnchor(anchor)) {
-        if (shouldRespectNativeClick(event, anchor)) return;
-        if (approvedLinks.has(anchor)) {
-          approvedLinks.delete(anchor);
-          return;
-        }
-        const result = localLinkResult(anchor);
-        if (shouldInterceptClick(anchor, result)) {
-          event.preventDefault();
-          event.stopPropagation();
-          showDecisionModal(result, () => navigateAnchor(anchor));
-          return;
-        }
-        return;
-      }
+      if (shouldEvaluateAnchor(anchor)) return;
 
       const control = event.target.closest("button,[role='button'],input[type='button'],input[type='submit']");
       if (!control || approvedControls.has(control)) {
         if (control) approvedControls.delete(control);
         return;
       }
-      const result = notificationControlResult(control);
-      if (result && ClariFiScoring.shouldShowBlockingModal(result)) {
+      const result = extensionInstallControlResult(control) || notificationControlResult(control);
+      const warnInstall = result?.signals?.some((signal) => signal.type === "unverified-extension-install") && ClariFiScoring.shouldShowUserWarning(result);
+      if (result && (warnInstall || ClariFiScoring.shouldShowBlockingModal(result))) {
         event.preventDefault();
-        event.stopPropagation();
+        event.stopImmediatePropagation();
         result.url = location.href;
         showDecisionModal(result, () => {
           approvedControls.add(control);
@@ -1202,55 +1517,60 @@
       }
     }, true);
 
+    document.addEventListener("auxclick", (event) => {
+      if (siteSnoozed || event.button !== 1) return;
+      interceptAnchorNavigation(event);
+    }, true);
+
     document.addEventListener("focusin", (event) => {
       if (siteSnoozed) return;
+      const control = event.target.closest?.("button,[role='button'],input[type='button'],input[type='submit'],a[href]");
+      const installResult = extensionInstallControlResult(control);
+      const installSignal = installResult?.signals?.find((signal) => signal.type === "unverified-extension-install");
+      if (installSignal && ClariFiScoring.shouldShowRiskIndicator(installResult)) flagNode([], control, installSignal);
       const input = event.target.closest("input, textarea");
-      if (!input || muted || approvedInputs.has(input)) return;
-      const label = fieldLabel(input);
-      const sensitive = input.type === "password" || SENSITIVE_FORM_FIELDS.some((rx) => rx.test(label));
-      if (!sensitive) return;
-      const pageType = currentPageType();
-      const formText = localContextFor(input);
-      const result = ClariFiScoring.scoreInteractionRisk({
-        type: "sensitive_input",
-        url: location.href,
-        currentUrl: location.href,
-        formActionUrl: input.form?.action || "",
-        localText: formText,
-        fieldTypes: [label, input.type],
-        pageType,
-      });
-      if (result.level !== "High") return;
-      result.url = location.href;
-      result.scamType = result.scamType || "credential or payment shield";
-      showDecisionModal(result, () => {
-        approvedInputs.add(input);
+      const scored = sensitiveInputResult(input);
+      if (!input || !scored) return;
+      if (hasValidApproval(approvedInputs, input, scored.fingerprint)) return;
+      input.blur();
+      showDecisionModal(scored.result, () => {
+        approveOnce(approvedInputs, input, scored.fingerprint);
         input.focus();
+      }, {
+        restoreFocusElement: input,
+        restoreFocusOnProceed: true,
       });
     }, true);
 
     document.addEventListener("submit", (event) => {
       if (siteSnoozed) return;
       const form = event.target.closest("form");
-      if (!form || muted || approvedForms.has(form)) return;
+      if (!form || muted) return;
       const fields = [...form.querySelectorAll("input,textarea,select")];
       const fieldTypes = fields.map((field) => `${field.type || ""} ${fieldLabel(field)}`);
       if (!fieldTypes.some((field) => SENSITIVE_FORM_FIELDS.some((rx) => rx.test(field)))) return;
+      const formText = visibleText(form).slice(0, 1600);
       const result = ClariFiScoring.scoreInteractionRisk({
         type: "form_submit",
         url: location.href,
         currentUrl: location.href,
         formActionUrl: form.action || "",
-        localText: visibleText(form).slice(0, 1600),
+        localText: formText,
         fieldTypes,
         pageType: currentPageType(),
       });
+      const fingerprint = approvalFingerprint(form, result, formText);
+      if (consumeApproval(approvedForms, form, fingerprint)) {
+        const fields = form.querySelectorAll("input,textarea,select");
+        for (let index = 0; index < fields.length; index += 1) endInputApproval(fields[index]);
+        return;
+      }
       if (result.level !== "High") return;
       event.preventDefault();
-      event.stopPropagation();
+      event.stopImmediatePropagation();
       result.url = location.href;
       showDecisionModal(result, () => {
-        approvedForms.add(form);
+        approveOnce(approvedForms, form, fingerprint);
         if (typeof form.requestSubmit === "function") form.requestSubmit(event.submitter || undefined);
         else form.submit();
       });
@@ -1285,11 +1605,11 @@
       }
       if (msg.type === "MUTE_SITE") {
         muted = true;
-        document.querySelectorAll(".clarifi-flagged").forEach((el) => el.classList.add("clarifi-muted"));
+        document.querySelectorAll(`[${CLARIFI_OWNER_TOKEN_ATTR}="${CSS.escape(CLARIFI_UI_TOKEN)}"][${CLARIFI_FLAG_ATTR}]`).forEach((el) => el.classList.add("clarifi-muted"));
       }
       if (msg.type === "UNMUTE_SITE") {
         muted = false;
-        document.querySelectorAll(".clarifi-flagged").forEach((el) => el.classList.remove("clarifi-muted"));
+        document.querySelectorAll(`[${CLARIFI_OWNER_TOKEN_ATTR}="${CSS.escape(CLARIFI_UI_TOKEN)}"][${CLARIFI_FLAG_ATTR}]`).forEach((el) => el.classList.remove("clarifi-muted"));
       }
     });
 
@@ -1311,40 +1631,58 @@
     setTimeout(scanPage, 7000);
     const observer = new MutationObserver((records) => {
       const popupSelector = "[role='dialog'],dialog,.modal,.popup,.overlay,.interstitial,[aria-modal='true'],[class*='modal'],[class*='popup'],[class*='overlay']";
-      const relevantChange = records.some((record) => [...record.addedNodes].some((node) => {
-        if (node.nodeType === Node.ELEMENT_NODE && (isClariFiUiElement(node) || isDemoOrExampleElement(node))) return false;
-        if (node.nodeType === Node.TEXT_NODE) {
-          if (isClariFiUiElement(node.parentElement) || isDemoOrExampleElement(node.parentElement)) return false;
-          return ClariFiScoring.hasNotificationPermissionTrap(node.textContent || "") ||
-            hasScarewareActionPattern(node.parentElement?.textContent || node.textContent || "");
+      const nodes = [];
+      records.forEach((record) => {
+        const target = record.target?.nodeType === TEXT_NODE ? record.target.parentElement : record.target;
+        if (!target || isClariFiUiElement(target)) return;
+        if (record.type === "attributes") {
+          nodes.push(record.target);
+          if (["action", "type", "name", "id"].includes(record.attributeName || "")) invalidateApprovalsForNode(target);
+        } else if (record.type === "characterData") {
+          nodes.push(record.target.parentElement);
+        } else {
+          nodes.push(record.target);
+          for (const node of record.addedNodes) nodes.push(node);
+          for (const node of record.removedNodes) {
+            if (node.nodeType === ELEMENT_NODE) invalidateApprovalsForNode(node);
+          }
         }
-        if (node.nodeType !== Node.ELEMENT_NODE) return false;
-        if (node.matches?.(popupSelector) || node.querySelector?.(popupSelector)) return true;
-        const changedText = visualEvidenceText(node, 2400);
+      });
+      const relevantChange = nodes.some((node) => {
+        if (!node) return false;
+        if (node.nodeType === ELEMENT_NODE && (isClariFiUiElement(node) || isDemoOrExampleElement(node))) return false;
+        if (node.nodeType !== ELEMENT_NODE) return false;
+        const candidate = node.closest?.(popupSelector) || node;
+        if (candidate.matches?.(popupSelector) || candidate.querySelector?.(popupSelector)) return true;
+        const changedText = visualEvidenceText(candidate, 2400);
         const visualVerification = ClariFiScoring.scoreVisualVerificationTrap({
           url: location.href,
           localText: changedText,
           pageType: currentPageType(changedText),
-          overlayLike: isOverlayLikeElement(node),
+          overlayLike: isOverlayLikeElement(candidate),
           sparsePage: false,
-          actionControl: hasPermissionActionControl(node),
-          visualSurface: hasVisualSurface(node),
+          actionControl: hasPermissionActionControl(candidate),
+          visualSurface: hasVisualSurface(candidate),
         });
         return ClariFiScoring.hasNotificationPermissionTrap(changedText) ||
           hasScarewareActionPattern(changedText) ||
           visualVerification.level === "High";
-      }));
+      });
       if (!relevantChange) return;
       scheduleScan(600);
     });
     observer.observe(document.documentElement, {
       childList: true,
       characterData: true,
+      attributes: true,
+      attributeFilter: ["class", "style", "hidden", "aria-modal", "role", "href", "action", "type", "name", "id"],
       subtree: true,
     });
     setInterval(() => {
       if (location.href !== lastUrl) {
         lastUrl = location.href;
+        approvedInputs = new WeakMap();
+        approvedForms = new WeakMap();
         snoozeStateLoaded = false;
         chrome.runtime.sendMessage({ type: "SCAN_INVALIDATED" });
         clearPassiveArtifacts();

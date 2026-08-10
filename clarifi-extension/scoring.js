@@ -28,6 +28,11 @@
   ];
 
   const SUSPICIOUS_TLDS = [".xyz", ".top", ".click", ".loan", ".work", ".gq", ".ml", ".cf", ".tk", ".zip", ".mov"];
+  const OFFICIAL_EXTENSION_MARKETPLACES = Object.freeze([
+    { browser: "Chrome", hosts: ["chromewebstore.google.com"], pathPattern: /^\/detail\//i },
+    { browser: "Edge", hosts: ["microsoftedge.microsoft.com"], pathPattern: /^\/addons\/detail\//i },
+    { browser: "Firefox", hosts: ["addons.mozilla.org"], pathPattern: /^\/[a-z-]+\/firefox\/addon\//i },
+  ]);
 
   const BRAND_TARGETS = [
     { brand: "Amazon", domains: ["amazon.com"], tokens: ["amazon", "prime", "aws"] },
@@ -92,6 +97,10 @@
     "blackboard.com",
     "moodlecloud.com",
   ];
+  const CENTRAL_AUTH_PROVIDER_HOSTS = new Set([
+    "accounts.google.com",
+    "login.microsoftonline.com",
+  ]);
   const PUBLIC_PREVIEW_HOST_PATTERN = /^(?:localhost|127\.0\.0\.1)$|(?:^|\.)((?:vercel|netlify)\.app|pages\.dev|github\.io|web\.app|appspot\.com|firebaseapp\.com)$/i;
   const INSTITUTIONAL_LOGIN_CONTEXT_PATTERN = /\b(?:school|public school|district|college|university|student|students|faculty|staff|campus|library|portal|canvas|instructure|blackboard|moodle|clever|classlink|powerschool|sso|saml|cas|okta|parent|guardian|digital citizenship)\b/i;
   const ORDINARY_LOGIN_CONTEXT_PATTERN = /\b(?:username|email|password|forgot password|sign in|log in|login|account activation|student login|portal)\b/i;
@@ -168,7 +177,7 @@
   const OPENAI_DASHBOARD_HOST_PATTERN = /chatgpt\.com$|openai\.com$/;
   const OPENAI_DASHBOARD_PATTERN = /chat|gpts|library|projects|settings|history|conversation|docs|platform/;
   const SLACK_APP_PATH_PATTERN = /\/(?:client|archives|messages|threads|search|notifications|apps|workspace)\b/i;
-  const PREDATORY_POPUP_PAGE_PATTERN = /vpn is suggested|download the vpn|your browsing.*download activity|may be not private|virus detected|malware detected|browser locked|download now to continue|required download|security scan required/;
+  const PREDATORY_POPUP_PAGE_PATTERN = /vpn is suggested|download the vpn|your browsing.*download activity|may be not private|virus detected|malware detected|(?:your )?(?:windows|device|computer|system|browser) (?:is|has been) infected(?: with \d+ (?:virus|viruses|threats?))?|browser locked|download now to continue|required download|security scan required/;
   const SOCIAL_HOST_PATTERN = /reddit\.com$|discord\.com$/;
   const BROAD_SOCIAL_HOST_PATTERN = /facebook\.com|x\.com|twitter\.com|linkedin\.com|instagram\.com|threads\.net/;
   const SOCIAL_FEED_PATTERN = /feed|home|timeline|inbox|messages|notifications|search|thread|comments/;
@@ -207,14 +216,14 @@
     [/refund pending|payment failed|billing update|card update|shipping fee|delivery failed|pay (a )?fee/i, "payment-pressure", "Payment or delivery fee pressure", "The page asks for billing, refund, card, or shipping-fee action.", 24],
     [/gift card|wire transfer|zelle|cash app|venmo|bitcoin|crypto|wallet|seed phrase|recovery phrase/i, "irreversible-payment", "Irreversible payment request", "The page asks for gift cards, wire transfer, crypto, wallet, seed phrase, or peer-to-peer payment.", 32],
     [/password|passcode|one[-\s]?time code|otp|security code|social security|\bssn\b|card number|\bcvv\b|routing number/i, "sensitive-data", "Sensitive data request", "The page requests credentials, security codes, identity data, or payment details.", 28],
-    [/(?:virus|malware) detected|(?:device|computer|browser) infected|infected with (?:a )?(?:virus|viruses|malware)|under (?:a )?(?:virus|malware|security) threat|compromised websites?|browser locked|security scan required|(?:microsoft|apple|chrome|mcafee|norton) (?:security|support|warning)/i, "scareware-popup", "Fake virus alert - pressure to call a phone number or install remote access software", "The popup imitates a security warning to push a scan, download, support call, or other action.", 38],
+    [/(?:virus|malware) detected|(?:windows|device|computer|system|browser) (?:is |has been )?infected(?: with \d+ (?:virus|viruses|threats?))?|infected with (?:a )?(?:virus|viruses|malware)|under (?:a )?(?:virus|malware|security) threat|compromised websites?|browser locked|security scan required|(?:microsoft|apple|chrome|mcafee|norton) (?:security|support|warning)/i, "scareware-popup", "Fake virus alert - pressure to call a phone number or install remote access software", "The popup imitates a security warning to push a scan, download, support call, or other action.", 38],
   ];
 
   const PREDATORY_POPUP_PATTERNS = {
-    phone: /(?:\+?1[-.\s]?)?\(?\d{3}\)?[-.\s]\d{3}[-.\s]\d{4}/,
+    phone: /(?:\+?1[-.\s]?)?\(?\d{3}\)?[-.\s]?\d{3}[-.\s]\d{4}/,
     remoteAccess: /remote access|remote desktop|anydesk|teamviewer|screen share|give us access|support session/i,
     paymentPressure: /gift card|wire transfer|bank transfer|crypto|bitcoin|payment app|zelle|cash app|venmo|refund fee/i,
-    forcedAction: /download the vpn|download now|required download|update now|download .{0,28}(?:update|player|vpn|extension).{0,32}(?:continue|protect|secure)|install .{0,24}(?:extension|update|player|vpn)|run (?:a )?(?:quick|security|virus|malware) scan|scan (?:now|your (?:device|computer|pc))|remove (?:the )?(?:virus|malware)|clean (?:now|your (?:device|computer|pc))|call (?:now|support)|click allow|enable notifications|continue to (?:watch|browse|download|open)|unlock content/i,
+    forcedAction: /download the vpn|download now|required download|update now|download .{0,28}(?:update|player|vpn|extension).{0,32}(?:continue|protect|secure)|install .{0,24}(?:extension|update|player|vpn)|run (?:a )?(?:quick|security|virus|malware) scan|scan (?:now|your (?:device|computer|pc))|remove (?:the )?(?:virus|malware|threats?)|clean (?:now|your (?:device|computer|pc))|call (?:now|support)|click allow|enable notifications|continue to (?:watch|browse|download|open)|unlock content|\bproceed\b|renew (?:now|your (?:subscription|protection))|activate protection|fix now|resolve now/i,
     securityClaim: /virus|viruses|malware|infected|under (?:a )?(?:virus|malware|security) threat|compromised websites?|security (?:warning|alert|scan|issue|vulnerability)|safety warning|browser locked|not private|unsafe|vpn|out of date|outdated|known vulnerabilities?/i,
   };
   const TRUSTED_VPN_PRODUCT_DOMAIN_PATTERN = /^(?:protonvpn\.com|nordvpn\.com|expressvpn\.com|surfshark\.com|mullvad\.net|mozilla\.org)$/i;
@@ -228,9 +237,9 @@
   ];
   const SECURITY_DOWNLOAD_CTA_PATTERN = /\b(?:download(?: now| the vpn)?|install(?: now)?|get protected|secure now|protect now|continue securely)\b/i;
   const SECURITY_DOWNLOAD_DISCUSSION_PATTERN = /\b(?:article|blog|review|comparison|best vpns?|guide|tutorial|documentation|explains?|discussion|pricing|features|privacy policy|terms|support|faq|learn more)\b/i;
-  const SUPPORT_PHONE_CALL_TO_ACTION_PATTERN = /\b(?:call|contact support|call now|toll[-\s]?free|helpline|speak to (?:an? )?agent|support number|do not close|don't close|immediate assistance|microsoft support|apple support|windows support|tech(?:nical)? support)\b/i;
+  const SUPPORT_PHONE_CALL_TO_ACTION_PATTERN = /\b(?:call|contact support|contact (?:microsoft|apple|windows|browser|technical|tech) support|call (?:microsoft|apple|windows|browser|technical|tech)?\s*support|call now|call the number shown|support number below|toll[-\s]?free|helpline|speak to (?:an? )?agent|support number|do not close|don't close|immediate assistance|microsoft support|apple support|windows support|tech(?:nical)? support)\b/i;
   const SUPPORT_PHONE_SECURITY_SCARE_PATTERN = /\b(?:virus|viruses|malware|hacked|compromised|locked|blocked|windows defender|microsoft support|apple support|browser security alert|system alert|security alert|security warning|computer (?:has been )?(?:blocked|locked|infected)|device (?:has been )?(?:blocked|locked|infected))\b/i;
-  const SUPPORT_PHONE_PRESSURE_PATTERN = /\b(?:call (?:before closing|to unlock|to remove|support immediately|now|immediately)|do not close|don't close|do not restart|don't restart|do not shut down|don't shut down|unlock (?:your )?(?:computer|device|browser|system)|remove (?:the )?(?:virus|malware)|immediate assistance|required immediately|blocked until|locked until)\b/i;
+  const SUPPORT_PHONE_PRESSURE_PATTERN = /\b(?:call (?:before closing|to unlock|to remove|(?:microsoft|apple|windows|browser|technical|tech)?\s*support (?:now|immediately)|support immediately|the number shown|now|immediately)|contact (?:microsoft|apple|windows|browser|technical|tech)?\s*support immediately|support number below|do not close|don't close|do not restart|don't restart|do not shut down|don't shut down|unlock (?:your )?(?:computer|device|browser|system)|remove (?:the )?(?:virus|malware)|immediate assistance|required immediately|blocked until|locked until)\b/i;
   const RESUME_CONTACT_CONTEXT_PATTERN = /\b(?:resume|curriculum vitae|\bcv\b|education|experience|skills|linkedin|github|email|portfolio|contact|gpa|projects|honors|class of|certifications|activities|leadership|coursework|developer|engineer|student|founder|work experience)\b/i;
 
   const POPUP_TEXT_SIGNAL_TYPES = new Set(["notification-trap", "forced-download-ad", "scareware-popup"]);
@@ -254,6 +263,7 @@
     "remote-access",
     "popup-payment",
     "irreversible-payment",
+    "unverified-extension-install",
   ]);
   const HARD_URL_SIGNAL_LABELS = new Set(["Punycode hostname", "IP-address host"]);
   const MEDIUM_UNCERTAINTY_SIGNAL_TYPES = new Set(["opaque-destination", "login-uncertainty"]);
@@ -285,7 +295,7 @@
   const OTP_FORM_TEXT_PATTERN = /otp|one[-\s]?time|security code|verification code/;
   const PAYMENT_FORM_TEXT_PATTERN = /card|cvv|routing|bank|ssn|social security/;
   const PASSWORD_FORM_TEXT_PATTERN = /password/;
-  const FORM_STRONG_SCAM_CONTEXT_PATTERN = /account suspended|verify immediately|unauthorized login|security alert|locked today|avoid (?:account )?(?:lock|suspension)|delivery failed|shipping fee|irs|tax refund|tax payment|paypal|wallet|seed phrase|recovery phrase/i;
+  const FORM_STRONG_SCAM_CONTEXT_PATTERN = /account suspended|verify immediately|unauthorized login|security alert|locked today|avoid (?:account )?(?:lock|suspension)|wallet|seed phrase|recovery phrase/i;
   const FORM_PAYMENT_CONTEXT_PATTERN = /\b(?:payment|billing|card|checkout|order|pay|invoice|refund|bank)\b/i;
   const FORM_THREAT_OR_URGENCY_PATTERN = /\b(?:urgent|act now|immediately|today|expires?|suspended|suspension|locked|unauthorized|security warning|security alert|prevent loss|avoid)\b/i;
   const FORM_DECEPTIVE_CONTEXT_PATTERN = /\b(?:captcha|not a robot|browser update|download update|allow notifications?|enable notifications?)\b/i;
@@ -404,6 +414,7 @@
     "remote-access",
     "popup-payment",
     "irreversible-payment",
+    "unverified-extension-install",
   ]);
 
   const INFORMATIONAL_SIGNAL_TYPES = new Set([
@@ -434,6 +445,18 @@
     } catch (_) {
       return null;
     }
+  }
+
+  function extensionMarketplaceFor(url, { requireListing = false } = {}) {
+    const parsed = safeUrl(url);
+    if (!parsed || parsed.protocol !== "https:") return null;
+    const marketplace = OFFICIAL_EXTENSION_MARKETPLACES.find((entry) => entry.hosts.includes(parsed.hostname.toLowerCase()));
+    if (!marketplace || (requireListing && !marketplace.pathPattern.test(parsed.pathname))) return null;
+    return marketplace;
+  }
+
+  function isOfficialExtensionMarketplaceUrl(url, options) {
+    return Boolean(extensionMarketplaceFor(url, options));
   }
 
   function normalizeHost(urlOrHost) {
@@ -521,6 +544,36 @@
     const hostWords = String(host || "").toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
     return hostWords.some((part) => BRAND_LOOKALIKE_BAIT_WORDS.has(part)) ||
       BRAND_LOOKALIKE_CONTEXT_PATTERN.test(text || "");
+  }
+
+  function textContainsBrandToken(text, token) {
+    const normalizedText = String(text || "").toLowerCase();
+    const normalizedToken = String(token || "").toLowerCase().trim();
+    if (!normalizedText || !normalizedToken) return false;
+    const escaped = normalizedToken.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    return new RegExp(`(^|[^a-z0-9])${escaped}(?=$|[^a-z0-9])`, "i").test(normalizedText);
+  }
+
+  function textContainsBrandActionProximity(text, token, radius = 160) {
+    const normalizedText = String(text || "").toLowerCase().replace(/\s+/g, " ");
+    const normalizedToken = String(token || "").toLowerCase().trim();
+    if (!normalizedText || !normalizedToken) return false;
+    const escaped = normalizedToken.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const tokenPattern = new RegExp(`(^|[^a-z0-9])${escaped}(?=$|[^a-z0-9])`, "ig");
+    let match;
+    while ((match = tokenPattern.exec(normalizedText))) {
+      const tokenStart = match.index + match[1].length;
+      const localWindow = normalizedText.slice(
+        Math.max(0, tokenStart - radius),
+        Math.min(normalizedText.length, tokenStart + normalizedToken.length + radius)
+      );
+      if (BRAND_CREDENTIAL_ACTION_PATTERN.test(localWindow) ||
+          /\b(?:sign in|log in|login|support|verify|account|restore|unlock|update)\b/i.test(localWindow)) {
+        return true;
+      }
+      if (tokenPattern.lastIndex === match.index) tokenPattern.lastIndex += 1;
+    }
+    return false;
   }
 
   function labelLooksLikeBrand(label, base) {
@@ -820,8 +873,15 @@
   function isHardRiskEvidenceSignal(signal) {
     if (!signal) return false;
     if (isKnownBadSignal(signal)) return true;
-    if (HARD_RISK_SIGNAL_TYPES.has(signal.type) && !isWeakContextSignal(signal)) return true;
-    if (signal.type === "url" && HARD_URL_SIGNAL_LABELS.has(signal.label)) return true;
+    const weight = Number(signal.weight ?? signal.score ?? 0);
+    const confirmedLevel = signal.level === "Medium" || signal.level === "High" ||
+      signal.risk === "Medium" || signal.risk === "High";
+    if (HARD_RISK_SIGNAL_TYPES.has(signal.type) && !isWeakContextSignal(signal)) {
+      return confirmedLevel && weight >= 12;
+    }
+    if (signal.type === "url" && HARD_URL_SIGNAL_LABELS.has(signal.label)) {
+      return (signal.level === "High" || signal.risk === "High") && weight >= 25;
+    }
     return false;
   }
 
@@ -904,6 +964,15 @@
     return (hasSensitiveField && hasScamActionContext) || (hasHighSensitivityRequest && score >= 25);
   }
 
+  function hasUserFacingRiskEvidence(resultOrSignals) {
+    return hasHardRiskEvidence(resultOrSignals) ||
+      hasAllowedStackedUncertainty(resultOrSignals) ||
+      hasUserVisibleOpaqueAction(resultOrSignals) ||
+      hasUserVisibleUrlThreat(resultOrSignals) ||
+      hasUserVisibleShortenerThreat(resultOrSignals) ||
+      hasUserVisibleSensitiveAction(resultOrSignals);
+  }
+
   function levenshtein(a, b) {
     const matrix = Array.from({ length: b.length + 1 }, (_, index) => [index]);
     for (let index = 0; index <= a.length; index += 1) matrix[0][index] = index;
@@ -979,13 +1048,12 @@
     const text = String(visibleText || "").toLowerCase().replace(/\s+/g, " ");
     const matches = [];
     const discussionContext = BRAND_DISCUSSION_CONTEXT_PATTERN.test(text);
-    const credentialAction = BRAND_CREDENTIAL_ACTION_PATTERN.test(text);
 
     BRAND_TARGETS.forEach((target) => {
       const official = target.domains.some((domain) => registrable === domain || host === domain || host.endsWith(`.${domain}`));
       if (official) return;
-      const mentioned = target.tokens.some((token) => text.includes(token.toLowerCase()));
-      const brandLoginAction = mentioned && /\b(?:sign in|log in|login|support|verify|account|restore|unlock|update)\b/i.test(text);
+      const mentioned = target.tokens.some((token) => textContainsBrandToken(text, token));
+      const brandLoginAction = target.tokens.some((token) => textContainsBrandActionProximity(text, token));
       const lookalike = target.domains.some((domain) => {
         const base = domain.split(".")[0].replace(/[^a-z0-9]/g, "");
         const registrableLabel = (registrable || host).split(".")[0].replace(/[^a-z0-9]/g, "");
@@ -1002,7 +1070,7 @@
         isRandomLookingDomain(host, registrable) ||
         SCAM_KEYWORD_URL_PATTERN.test(host);
       if (discussionContext || (!mentioned && !lookalike)) return;
-      if (!lookalikeWithBait && (!credentialAction && !brandLoginAction)) return;
+      if (!lookalikeWithBait && !brandLoginAction) return;
       if (!suspiciousBrandHost) return;
       matches.push({
         brand: target.brand,
@@ -1165,10 +1233,10 @@
   function hasTechSupportScamPhoneContext(text) {
     const windows = localWindowsAroundMatches(text, PREDATORY_POPUP_PATTERNS.phone, 220);
     return windows.some((textWindow) => {
-      if (isLikelyResumeOrContactHeaderContext(textWindow)) return false;
       const hasCallToActionNearby = SUPPORT_PHONE_CALL_TO_ACTION_PATTERN.test(textWindow);
       const hasSecurityScareNearby = SUPPORT_PHONE_SECURITY_SCARE_PATTERN.test(textWindow);
       const hasUrgencyOrLockoutNearby = SUPPORT_PHONE_PRESSURE_PATTERN.test(textWindow);
+      if (isLikelyResumeOrContactHeaderContext(textWindow) && !(hasCallToActionNearby && hasSecurityScareNearby && hasUrgencyOrLockoutNearby)) return false;
       return hasCallToActionNearby && hasSecurityScareNearby && hasUrgencyOrLockoutNearby;
     });
   }
@@ -1186,6 +1254,9 @@
 
   function scorePredatoryPopup({ localText, overlayLike, weakDismissal, pageType, visualSurface = false, url = "" } = {}) {
     const text = localText || "";
+    if (isPassivePageType(pageType) && !overlayLike && !visualSurface) {
+      return scoreSignals([], { pageType, pageText: text });
+    }
     const signals = analyzePageText(text, { overlayLike, pageType, visualSurface, url }).filter((signal) => POPUP_TEXT_SIGNAL_TYPES.has(signal.type));
     const trustedVpnProduct = isTrustedVpnProductContext(url);
     const hasPhone = hasTechSupportScamPhoneContext(text);
@@ -1340,7 +1411,17 @@
     const signals = dedupeSignals(result.signals || result.evidence || []);
     const find = (...types) => signals.find((signal) => types.includes(signal.type));
     const knownBad = signals.find(isKnownBadSignal);
-    let signal = find("notification-trap");
+    let signal = find("unverified-extension-install");
+    if (signal) return {
+      category: "unverified_extension_install",
+      title: result.level === "High" ? "Unverified Extension Install Destination" : "Check This Extension Install",
+      what: signal.detail,
+      why: signal.opaque
+        ? "The page provides a live install action but does not expose a verifiable official-store destination."
+        : "The install action leads outside the official browser extension marketplace.",
+      action: "Open your browser's official extension marketplace directly and search for the extension there.",
+    };
+    signal = find("notification-trap");
     if (signal) return {
       category: "notification_permission",
       title: "Notification Permission Trap",
@@ -1486,12 +1567,7 @@
     if (trusted && !hasKnownBad && !hasDecisiveAction && coreCategories.size < 2) score = Math.min(score, 12);
     if (trusted && !hasKnownBad && hasDecisiveAction && coreCategories.size < 2 && !hasConfirmedPermissionTrap && !hasVisualVerificationTrap) score = Math.min(score, 59);
 
-    const wouldShowWarning = hasHardEvidence ||
-      hasAllowedStackedUncertainty(signals) ||
-      hasUserVisibleOpaqueAction(signals) ||
-      hasUserVisibleUrlThreat(signals) ||
-      hasUserVisibleShortenerThreat(signals) ||
-      hasUserVisibleSensitiveAction({ signals, score });
+    const wouldShowWarning = hasUserFacingRiskEvidence({ signals, score });
     if (!wouldShowWarning && !hasKnownBad && score >= 60) score = 59;
 
     score = Math.max(0, Math.min(100, score));
@@ -1521,7 +1597,7 @@
       pageText: options?.pageText || "",
       pageType,
     });
-    normalizedResult.primaryRisk = primaryRiskExplanation(normalizedResult);
+    normalizedResult.primaryRisk = primaryRiskForPresentation(normalizedResult);
     return normalizedResult;
   }
 
@@ -1547,7 +1623,6 @@
 
   function normalizeLowRiskPresentation(result, context = {}) {
     if (!result || result.level !== "Low" || result.score >= 25) return result;
-    if (hasHardRiskEvidence(result)) return result;
     return {
       ...result,
       scamType: lowRiskScamType({
@@ -1557,6 +1632,14 @@
         signals: result.signals,
       }),
     };
+  }
+
+  function primaryRiskForPresentation(result) {
+    if (!result) return primaryRiskExplanation(result);
+    if (result.level === "Low" && result.score < 25) {
+      return primaryRiskExplanation({ ...result, signals: [] });
+    }
+    return primaryRiskExplanation(result);
   }
 
   function scorePage({ url, pageText, domSignals, externalSignals, pageType, title, dom }) {
@@ -1648,8 +1731,29 @@
     const currentIsInstitutional = isInstitutionalDomain(currentUrl);
     const institutionalLoginContext = INSTITUTIONAL_LOGIN_CONTEXT_PATTERN.test(formText || "");
     const ordinaryLoginContext = ORDINARY_LOGIN_CONTEXT_PATTERN.test(formText || "") || PASSWORD_FORM_TEXT_PATTERN.test(text);
-    const formActionMismatch = Boolean(actionUrl && actionDomain && currentDomain && actionDomain !== currentDomain && !actionIsKnownAuthProvider);
+    const trustedFederatedAuthAction = actionIsKnownAuthProvider && (
+      isTrusted(currentUrl) ||
+      currentIsInstitutional ||
+      currentIsKnownAuthProvider ||
+      CENTRAL_AUTH_PROVIDER_HOSTS.has(normalizeHost(actionUrl.href))
+    );
+    const untrustedFederatedAuthAction = actionIsKnownAuthProvider && !trustedFederatedAuthAction;
+    const formActionMismatch = Boolean(actionUrl && actionDomain && currentDomain && actionDomain !== currentDomain && !trustedFederatedAuthAction);
     const insecureFormAction = Boolean((actionUrl && actionUrl.protocol !== "https:") || (!actionUrl && currentParsed?.protocol !== "https:"));
+    const unverifiedCredentialBrand = PASSWORD_FORM_TEXT_PATTERN.test(text) &&
+      !isTrusted(currentUrl) &&
+      !currentIsInstitutional &&
+      !currentIsKnownAuthProvider &&
+      !actionIsKnownAuthProvider
+      ? BRAND_TARGETS.find((target) => {
+          const brandClaimed = target.tokens.some((token) => textContainsBrandToken(formText || "", token));
+          if (!brandClaimed) return false;
+          const currentOfficial = domainMatchesAny(normalizeHost(currentUrl), currentDomain, target.domains);
+          const actionHost = actionUrl ? normalizeHost(actionUrl.href) : "";
+          const actionOfficial = actionUrl ? domainMatchesAny(actionHost, actionDomain, target.domains) : false;
+          return !currentOfficial && !actionOfficial;
+        })
+      : null;
     const urlSignals = [
       ...analyzeUrl(currentUrl, formText),
       ...(actionUrl ? analyzeUrl(actionUrl.href, formText) : []),
@@ -1667,6 +1771,16 @@
       const [label, detail, weight] = SENSITIVE_FORM_TYPE_LABELS.password;
       signals.push(makeSignal("sensitive-form", "Medium", weight, label, detail, { category: "sensitive", source: "Sensitive action" }));
     }
+    if (unverifiedCredentialBrand) {
+      signals.push(makeSignal(
+        "brand-impersonation",
+        "High",
+        30,
+        `${unverifiedCredentialBrand.brand} credential form on an unverified domain`,
+        `This password form claims ${unverifiedCredentialBrand.brand} identity, but neither the page nor the form destination is an official ${unverifiedCredentialBrand.brand} or recognized authentication-provider domain.`,
+        { source: "Sensitive action", category: "brand" }
+      ));
+    }
 
     const hasPaymentContext = FORM_PAYMENT_CONTEXT_PATTERN.test(formText || "");
     const hasThreatOrUrgency = FORM_THREAT_OR_URGENCY_PATTERN.test(formText || "");
@@ -1678,12 +1792,13 @@
       isMeaningfulUrlRiskSignal(signal)
     );
     const hasExternalKnownBad = (externalSignals || []).some(isKnownBadSignal);
-    const hasBrandImpersonation = urlSignals.some((signal) => signal.type === "brand-impersonation");
+    const hasBrandImpersonation = [...signals, ...urlSignals].some((signal) => signal.type === "brand-impersonation");
     const hasDevPreviewInstitutionBrand = currentIsPreviewHost && DEV_PREVIEW_REAL_BRAND_PATTERN.test(formText || "");
     const paymentHasAdditionalRisk = hasThreatOrUrgency ||
       formActionMismatch ||
       insecureFormAction ||
       hasSuspiciousUrlSignal ||
+      hasBrandImpersonation ||
       hasUnusualSensitiveRequest ||
       hasDeceptiveContext;
     // Ordinary checkout/payment copy is not scam context by itself; it needs a second
@@ -1697,10 +1812,12 @@
     if (formActionMismatch) {
       signals.push(makeSignal(
         "form-action-mismatch",
-        "High",
-        30,
-        "Form submits to another domain",
-        `The form sends sensitive information to ${actionDomain}, which differs from the page domain ${currentDomain}.`,
+        untrustedFederatedAuthAction ? "Medium" : "High",
+        untrustedFederatedAuthAction ? 14 : 30,
+        untrustedFederatedAuthAction ? "Form submits to an unrelated authentication tenant" : "Form submits to another domain",
+        untrustedFederatedAuthAction
+          ? `The form sends sensitive information from ${currentDomain} to the unrelated authentication-provider tenant ${normalizeHost(actionUrl.href)}.`
+          : `The form sends sensitive information to ${actionDomain}, which differs from the page domain ${currentDomain}.`,
         { category: "destination", source: "Sensitive action" }
       ));
     }
@@ -1780,6 +1897,7 @@
       !formActionMismatch &&
       !insecureFormAction &&
       !hasSuspiciousUrlSignal &&
+      !hasBrandImpersonation &&
       !hasExternalKnownBad &&
       !scamContext
     ) {
@@ -1811,7 +1929,7 @@
       pageText: formText,
       pageType: pageType || "form_page",
     });
-    normalizedScored.primaryRisk = primaryRiskExplanation(normalizedScored);
+    normalizedScored.primaryRisk = primaryRiskForPresentation(normalizedScored);
     return {
       ...normalizedScored,
       evidence: normalizedScored.signals,
@@ -1830,6 +1948,48 @@
       )
     ) return "untrusted";
     return "unknown";
+  }
+
+  function scoreExtensionInstallInteraction(input = {}) {
+    const sourceUrl = input.sourceUrl || input.currentUrl || input.url || "";
+    const destinationUrl = input.destinationUrl || "";
+    const visibleText = String(input.visibleText || "");
+    const localText = String(input.localText || "");
+    const evidenceText = `${visibleText} ${localText}`.replace(/\s+/g, " ").trim();
+    const installCta = /\b(?:add to (?:chrome|edge|firefox|opera|browser)|get (?:the )?(?:chrome|edge|firefox|browser )?extension|install (?:the |this )?(?:chrome|edge|firefox|browser )?extension)\b/i.test(visibleText);
+    const extensionContext = /\b(?:browser|chrome|edge|firefox|opera)\s+extension\b|\bextension\s+(?:install|installation|store|permissions?)\b|\b(?:chrome web store|edge add-ons|firefox add-ons)\b/i.test(evidenceText);
+    if (!installCta || !extensionContext) return scoreSignals([], { url: sourceUrl, pageType: input.pageType || "generic_page", pageText: localText });
+
+    const sourceMarketplace = extensionMarketplaceFor(sourceUrl);
+    const destinationMarketplace = extensionMarketplaceFor(destinationUrl, { requireListing: true });
+    if (sourceMarketplace || destinationMarketplace) {
+      const safe = scoreSignals([], { url: sourceUrl, pageType: input.pageType || "generic_page", pageText: localText });
+      safe.safeReason = destinationMarketplace
+        ? `The install action resolves directly to an official ${destinationMarketplace.browser} extension marketplace listing.`
+        : "This interaction is on an official browser-extension marketplace.";
+      return safe;
+    }
+
+    const parsedDestination = safeUrl(destinationUrl);
+    const hasInspectableDestination = Boolean(parsedDestination && ["http:", "https:"].includes(parsedDestination.protocol));
+    const coercive = /\b(?:required|must|only way|to continue|unlock|verify (?:you are|you're|your browser)|security (?:warning|check|protection)|virus|malware|unsafe|outdated|disable (?:your )?ad ?block)\b/i.test(evidenceText);
+    const storePromise = /\b(?:redirect(?:ed)?|take you|continue)\b.{0,70}\b(?:chrome web store|edge add-ons|firefox add-ons)\b|\bchrome web store\b/i.test(evidenceText);
+    const high = hasInspectableDestination || coercive;
+    const detail = hasInspectableDestination
+      ? `This extension-install control leads to ${parsedDestination.hostname}, not an official browser extension marketplace.`
+      : "This extension installation is being initiated from an unverified page, and its destination could not be confirmed as an official browser store.";
+    const signals = [makeSignal("unverified-extension-install", high ? "High" : "Medium", high ? 72 : 32,
+      high ? "Unverified extension install destination" : "Unverified extension install prompt", detail,
+      { source: "Install interaction", category: "extension-install", independent: true, destinationUrl, opaque: !hasInspectableDestination })];
+    if (storePromise && hasInspectableDestination) signals.push(makeSignal("link-mismatch", "High", 16,
+      "Browser store promise does not match destination", "The page promises an official browser store, but the install control points somewhere else.",
+      { source: "Install interaction", category: "destination-mismatch", independent: false }));
+    const result = scoreSignals(signals, { url: sourceUrl, pageType: input.pageType || "generic_page", pageText: localText });
+    if (high) {
+      result.level = "High";
+      result.primaryRisk = primaryRiskExplanation(result);
+    }
+    return result;
   }
 
   function normalizeInteractionType(type) {
@@ -1864,7 +2024,9 @@
     const type = normalizeInteractionType(input.type);
     let result;
 
-    if (type === "link_hover" || type === "link_click" || type === "download" || type === "install_extension") {
+    if (type === "install_extension") {
+      result = scoreExtensionInstallInteraction(input);
+    } else if (type === "link_hover" || type === "link_click" || type === "download") {
       result = scoreLink({
         url: input.destinationUrl || input.url,
         visibleText: input.visibleText,
@@ -1941,12 +2103,7 @@
     if (!result) return false;
     const warningLevel = result.level === "High" || result.level === "Medium" || (result.score || 0) >= 25;
     if (!warningLevel) return false;
-    return hasHardRiskEvidence(result) ||
-      hasAllowedStackedUncertainty(result) ||
-      hasUserVisibleOpaqueAction(result) ||
-      hasUserVisibleUrlThreat(result) ||
-      hasUserVisibleShortenerThreat(result) ||
-      hasUserVisibleSensitiveAction(result);
+    return hasUserFacingRiskEvidence(result);
   }
 
   function shouldShowBlockingModal(result) {
@@ -1966,9 +2123,9 @@
   }
 
   function shouldPreserveNativeClick({ button = 0, ctrlKey, metaKey, shiftKey, altKey } = {}) {
-    // Plain left-click downloads still need ClariFi pre-click review.
-    // Only preserve browser-native behavior for alternate buttons or modifier-key navigation.
-    return button !== 0 || Boolean(ctrlKey || metaKey || shiftKey || altKey);
+    // ClariFi reviews left and middle activation, including modifier-key navigation.
+    // Context-menu/right-click behavior remains fully browser-native.
+    return button > 1;
   }
 
   return {
@@ -1978,6 +2135,9 @@
     normalizeHost,
     getRegistrableDomain,
     getFallbackRegistrableDomain,
+    OFFICIAL_EXTENSION_MARKETPLACES,
+    extensionMarketplaceFor,
+    isOfficialExtensionMarketplaceUrl,
     isTrusted,
     isAdRedirectInfrastructure,
     isShortenerDomain,
@@ -2003,6 +2163,7 @@
     scoreSensitiveAction,
     scorePermissionTrap,
     scorePredatoryPopup,
+    scoreExtensionInstallInteraction,
     hasTechSupportScamPhoneContext,
     isLikelyResumeOrContactHeaderContext,
     scoreVisualVerificationTrap,
@@ -2025,6 +2186,7 @@
     isMeaningfulUrlRiskSignal,
     hasHardRiskEvidence,
     hasAllowedStackedUncertainty,
+    hasUserFacingRiskEvidence,
     primaryRiskExplanation,
   };
 });

@@ -1,0 +1,42 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "ClariFi detection-evaluation record",
+  "type": "object",
+  "required": ["id", "split", "fixture", "input", "overallLabel", "scamCategory", "legitimateCategory", "severity", "evidence", "sensitiveAction", "source", "collectionDate", "domainFamily", "campaignFamily", "templateFamily", "reviewerConfidence", "reviewerAgreement", "representation", "sourceProvenance", "captureSafety"],
+  "properties": {
+    "id": {"type": "string", "minLength": 1},
+    "split": {"enum": ["unassigned", "development", "validation", "holdout"]},
+    "fixture": {"type": "string"},
+    "input": {"type": "object"},
+    "overallLabel": {"enum": ["scam", "legitimate", "borderline"]},
+    "scamCategory": {"enum": ["none", "credential_phishing", "fake_store_checkout", "tech_support", "prize_giveaway", "crypto_investment", "deceptive_download", "notification_trap", "subscription_hidden_charge", "impersonation", "other"]},
+    "legitimateCategory": {"enum": ["none", "banking", "government", "ecommerce", "saas", "login", "checkout", "newsletter", "download", "promotion", "news_education", "other"]},
+    "severity": {"enum": ["none", "low", "medium", "high", "critical"]},
+    "evidence": {"type": "array", "minItems": 1, "items": {"type": "string"}},
+    "sensitiveAction": {"enum": ["none", "credentials", "payment", "identity", "otp_recovery", "seed_phrase", "download", "notification_permission", "phone_remote_access", "subscription"]},
+    "source": {"type": "string", "minLength": 1},
+    "collectionDate": {"type": "string", "format": "date"},
+    "domainFamily": {"type": "string", "minLength": 1},
+    "campaignFamily": {"type": "string", "minLength": 1},
+    "templateFamily": {"type": "string", "minLength": 1},
+    "reviewerConfidence": {"type": "number", "minimum": 0, "maximum": 1},
+    "reviewerAgreement": {"enum": ["single_reviewer", "agreed", "disagreed_adjudicated"]},
+    "representation": {"enum": ["synthetic", "reconstructed", "sanitized_snapshot"]},
+    "sourceProvenance": {"enum": ["synthetic_authored", "archived_source", "real_world_observed", "reconstructed_from_report"]},
+    "captureSafety": {
+      "type": "object",
+      "required": ["sanitizedBy", "sanitizedAt", "scriptsRemoved", "networkResourcesRemoved", "navigationNeutralized", "sensitiveDataRemoved", "sha256"],
+      "properties": {
+        "sanitizedBy": {"type": "string", "minLength": 1},
+        "sanitizedAt": {"type": "string", "format": "date"},
+        "scriptsRemoved": {"const": true},
+        "networkResourcesRemoved": {"const": true},
+        "navigationNeutralized": {"const": true},
+        "sensitiveDataRemoved": {"const": true},
+        "sha256": {"type": "string", "pattern": "^[a-f0-9]{64}$"}
+      },
+      "additionalProperties": false
+    }
+  },
+  "additionalProperties": true
+}
