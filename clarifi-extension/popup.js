@@ -30,13 +30,14 @@ function renderProtectionStatus() {
     status.className = "protection-status";
     return;
   }
-  if (currentResult?.level === "High") {
-    status.textContent = "Protected - intervention active";
+  const state = currentResult?.warning?.state || globalThis.ClariFiWarnings?.stateFor(currentResult || {});
+  if (state === "stop") {
+    status.textContent = "Protected - Stop guidance active";
     status.className = "protection-status high";
     return;
   }
-  if (currentResult?.level === "Medium") {
-    status.textContent = "Protected - caution detected";
+  if (state === "caution") {
+    status.textContent = "Protected - Caution guidance active";
     status.className = "protection-status medium";
     return;
   }
@@ -148,6 +149,44 @@ function riskScoreText(result) {
   return `Risk Score: ${result.score}/100`;
 }
 
+function loadAnalyticsPreference() {
+  chrome.runtime.sendMessage({ type: "GET_ANALYTICS_PREFERENCE" }, (response) => {
+    $("setting-analytics").checked = response?.enabled === true;
+    if (response?.enabled) {
+      chrome.runtime.sendMessage({ type: "TRACK_TELEMETRY", eventType: "popup_opened", params: { source: "toolbar" } });
+    }
+  });
+}
+
+function trackTelemetry(eventType, params = {}) {
+  chrome.runtime.sendMessage({ type: "TRACK_TELEMETRY", eventType, params });
+}
+
+function formatScanFreshness(timestamp) {
+  const ageSeconds = Math.max(0, Math.round((Date.now() - Number(timestamp || 0)) / 1000));
+  if (!timestamp) return "Scan time unavailable";
+  if (ageSeconds < 5) return "Checked just now";
+  if (ageSeconds < 60) return `Checked ${ageSeconds}s ago`;
+  const ageMinutes = Math.floor(ageSeconds / 60);
+  return ageMinutes === 1 ? "Checked 1 minute ago" : `Checked ${ageMinutes} minutes ago`;
+}
+
+function loadActivity() {
+  chrome.runtime.sendMessage({ type: "GET_ACTIVITY" }, (response) => {
+    const activity = response?.activity;
+    if (!activity) {
+      $("activity-pages").textContent = "Activity unavailable";
+      $("activity-risk").textContent = "No browsing details shown";
+      return;
+    }
+    $("activity-pages").textContent = `${activity.pagesChecked} ${activity.pagesChecked === 1 ? "page" : "pages"} checked`;
+    const riskResults = activity.cautionResults + activity.stopResults;
+    $("activity-risk").textContent = riskResults
+      ? `${activity.cautionResults} caution · ${activity.stopResults} stop`
+      : "No elevated-risk results · on-device only";
+  });
+}
+
 function scoreDesc(score, trusted, flagCount, externalStatus, combination) {
   if (score < 25) {
     return "ClariFi did not find suspicious links, forms, downloads, payment prompts, or permission requests on this page.";
@@ -202,6 +241,7 @@ function render(result) {
     $("score-desc").textContent = "Open a webpage to run a scan.";
     $("scam-type").textContent = "No intent signal";
     $("risk-badge").textContent = "No scan";
+    $("scan-freshness").textContent = "Waiting for completed scan";
     $("risk-evidence").hidden = true;
     showEmpty("flag-list", "Navigate to a page to scan it.");
     showEmpty("signal-list", "No signal data yet.");
@@ -218,16 +258,18 @@ function render(result) {
   }
 
   const score = result.score;
+  $("scan-freshness").textContent = formatScanFreshness(result.scannedAt || result.timestamp);
+  const warning = result.warning || globalThis.ClariFiWarnings.normalize(result);
   const explanation = result.primaryRisk || globalThis.ClariFiScoring?.primaryRiskExplanation(result) || {
     title: score >= 25 ? "Check This Interaction" : "No Risky Interaction Detected",
     what: "",
     action: "",
   };
-  const safe = score < 25;
-  $("score-num").textContent = riskScoreText(result);
-  $("risk-mark").textContent = result.level === "High" ? "!" : result.level === "Medium" ? "?" : "OK";
+  const safe = warning.state === "quiet";
+  $("score-num").textContent = warning.state === "stop" ? "Stop" : warning.state === "caution" ? "Caution" : "Quiet";
+  $("risk-mark").textContent = warning.state === "stop" ? "!" : warning.state === "caution" ? "?" : "OK";
   $("risk-mark").className = `risk-mark ${levelClass(result.level)}`;
-  $("risk-title").textContent = safe ? "No risky interaction detected." : explanation.title;
+  $("risk-title").textContent = warning.headline;
   const evidence = strongestEvidenceLabel(result);
   const evidenceLabel = $("risk-evidence");
   evidenceLabel.textContent = evidence ? `Evidence: ${evidence.label}` : "";
@@ -235,11 +277,10 @@ function render(result) {
   evidenceLabel.hidden = safe || !evidence;
 
   const badge = $("risk-badge");
-  badge.textContent = riskLabel(result.score, result.trusted);
+  badge.textContent = warning.state === "stop" ? "Stop" : warning.state === "caution" ? "Caution" : "Quiet";
   badge.className = `risk-badge ${result.trusted && result.score < 25 ? "low" : levelClass(result.level)}`;
-  $("score-desc").textContent = safe
-    ? scoreDesc(result.score, result.trusted, result.flags?.length || 0, result.externalStatus, result.combination)
-    : explanation.what || scoreDesc(result.score, result.trusted, result.flags?.length || 0, result.externalStatus, result.combination);
+  $("score-desc").textContent = safe ? warning.consequence : `${warning.trigger} ${warning.consequence}`;
+  $("risk-details-body").textContent = `Score ${warning.details.score}/100 · ${warning.details.level}. ${warning.details.explanation}`.trim();
   const pageType = result.pageType ? result.pageType.replace(/_/g, " ") : "unknown page";
   const mode = result.interactionMode === "preclick_only" ? "Pre-click only" : "Page + interaction";
   const safeReason = result.safeReason || (result.score < 25 ? "No page-level scam detected." : "");
@@ -524,6 +565,7 @@ document.querySelectorAll(".tab").forEach((btn) => {
 });
 
 $("btn-rescan").addEventListener("click", () => {
+  trackTelemetry("manual_rescan", { source: "popup" });
   chrome.runtime.sendMessage({ type: "RESCAN" });
   showToast("Rescanning page...");
   setTimeout(loadResult, 900);
@@ -561,8 +603,19 @@ $("btn-feedback-missed").addEventListener("click", () => submitFeedback("missed_
 $("setting-quiet-mode").addEventListener("change", () => {
   quietModeSetting = $("setting-quiet-mode").checked;
   chrome.storage.sync.set({ [PREFERENCE_KEYS.quietMode]: quietModeSetting }, () => {
+    trackTelemetry("setting_changed", { setting: "quiet_mode", value: quietModeSetting ? "on" : "off" });
     renderProtectionStatus();
     showToast(quietModeSetting ? "Quiet Mode enabled" : "Quiet Mode disabled");
+  });
+});
+
+$("setting-analytics").addEventListener("change", () => {
+  const enabled = $("setting-analytics").checked;
+  chrome.runtime.sendMessage({ type: "SAVE_ANALYTICS_PREFERENCE", enabled }, (response) => {
+    if (!response?.ok) $("setting-analytics").checked = !enabled;
+    showToast(response?.ok
+      ? enabled ? "Anonymous analytics enabled" : "Anonymous analytics disabled"
+      : "Could not update analytics preference");
   });
 });
 
@@ -619,5 +672,7 @@ function submitFeedback(verdict) {
 }
 
 loadInteractionPreferences();
+loadAnalyticsPreference();
 loadAudit();
+loadActivity();
 loadResult();

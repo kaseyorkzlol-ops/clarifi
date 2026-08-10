@@ -35,6 +35,17 @@ npm run dev
 4. Deploy.
 5. When ready, move `clarifihq.com` from the old Bias Buster project to this Vercel project.
 
+## Anonymous Extension Analytics
+
+Extension analytics are off until a user enables **Share anonymous usage analytics** in the popup. The extension sends an allowlisted, URL-free payload to `/api/telemetry/events`; only this server route communicates with GA4.
+
+Add these server-only environment variables in Vercel:
+
+- `GA4_MEASUREMENT_ID`
+- `GA4_API_SECRET`
+
+Do not prefix either value with `NEXT_PUBLIC_` and do not place the GA4 API secret in the extension. `protection_active` measures a device that completed a real scan and intentionally has no engagement parameters. Popup and warning-control interactions include engagement parameters because they are user actions.
+
 ## Supabase
 
 1. Create a Supabase project.

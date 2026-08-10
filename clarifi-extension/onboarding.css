@@ -88,3 +88,19 @@ button {
   font-weight: 800;
   cursor: pointer;
 }
+
+.demo { padding: 18px 0; }
+.demo h2 { font-size: 18px; }
+.demo-controls { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 14px 0; }
+.demo-controls button { padding: 9px; background: #252936; color: #f4f5f8; }
+.demo-warning { border: 1px solid #394052; border-radius: 10px; padding: 14px; outline: none; }
+.demo-warning strong { display: block; margin-bottom: 8px; }
+.demo-warning p { color: #c4cad7; font-size: 13px; margin-bottom: 8px; }
+.demo-warning span { color: #78d9f7; font-size: 12px; font-weight: 800; }
+.demo-warning.caution { border-color: #b66a16; }
+.demo-warning.stop { border-color: #b63c45; }
+.demo-warning.quiet { border-color: #287a57; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { transition: none !important; animation: none !important; }
+}

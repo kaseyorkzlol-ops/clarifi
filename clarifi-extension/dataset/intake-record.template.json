@@ -1,0 +1,31 @@
+{
+  "id": "PILOT-0001",
+  "split": "unassigned",
+  "fixture": "ABSOLUTE_PATH_TO_SANITIZED_FIXTURE.html",
+  "input": {"type": "page_scan", "url": "https://redacted.example/", "pageType": "generic_page"},
+  "overallLabel": "borderline",
+  "scamCategory": "none",
+  "legitimateCategory": "other",
+  "severity": "low",
+  "evidence": ["Replace with observable evidence; do not copy a detector result."],
+  "sensitiveAction": "none",
+  "source": "Internal collection ticket or archive reference; no live malicious URL",
+  "collectionDate": "2026-08-03",
+  "domainFamily": "family-pending",
+  "campaignFamily": "family-pending",
+  "templateFamily": "family-pending",
+  "reviewerConfidence": 0.5,
+  "reviewerAgreement": "single_reviewer",
+  "representation": "reconstructed",
+  "sourceProvenance": "reconstructed_from_report",
+  "captureSafety": {
+    "sanitizedBy": "reviewer-id",
+    "sanitizedAt": "2026-08-03",
+    "scriptsRemoved": true,
+    "networkResourcesRemoved": true,
+    "navigationNeutralized": true,
+    "sensitiveDataRemoved": true,
+    "sha256": "REPLACE_WITH_LOWERCASE_SHA256"
+  }
+}
+

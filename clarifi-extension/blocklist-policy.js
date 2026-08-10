@@ -108,11 +108,17 @@
 
   function normalizeHostname(value) {
     try {
-      const parsed = String(value || "").includes("://")
-        ? new URL(String(value))
-        : new URL(`https://${String(value || "")}`);
+      const raw = String(value || "").trim().replace(/[)\].,;:'"\s]+$/g, "");
+      if (!raw || raw.includes("_")) return "";
+      const parsed = raw.includes("://")
+        ? new URL(raw)
+        : new URL(`https://${raw}`);
       if (!["http:", "https:"].includes(parsed.protocol)) return "";
-      return parsed.hostname.replace(/^www\./, "").toLowerCase();
+      const host = parsed.hostname.replace(/^www\./, "").toLowerCase().replace(/\.+$/g, "");
+      if (!host || host.length > 253 || host.includes("_") || host.includes("..")) return "";
+      if (!/^[a-z0-9.-]+$/.test(host)) return "";
+      if (host.split(".").some((label) => !label || label.length > 63 || label.startsWith("-") || label.endsWith("-"))) return "";
+      return host;
     } catch (_) {
       return "";
     }

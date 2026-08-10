@@ -1,0 +1,2205 @@
+{
+  "generatedAt": "2026-08-10T16:14:58.486Z",
+  "runner": "clarifi-extension/tests/benchmark-runner.js",
+  "fixturesDirectory": "clarifi-extension/fixtures/benchmark",
+  "labelPolicy": {
+    "labels": [
+      "low",
+      "caution",
+      "high"
+    ],
+    "binaryPositive": [
+      "caution",
+      "high"
+    ],
+    "note": "Binary metrics treat caution and high as positive detections. exactLabelAccuracy separately measures whether severity matched the expected label."
+  },
+  "metrics": {
+    "total": 53,
+    "truePositives": 28,
+    "falsePositives": 0,
+    "trueNegatives": 25,
+    "falseNegatives": 0,
+    "accuracy": 1,
+    "precision": 1,
+    "recall": 1,
+    "f1": 1,
+    "falsePositiveRate": 0,
+    "falseNegativeRate": 0,
+    "exactLabelAccuracy": 1,
+    "stateCoverage": {
+      "quiet": 25,
+      "caution": 1,
+      "stop": 27
+    }
+  },
+  "perCategoryResults": [
+    {
+      "category": "opaque third-party browser-extension install",
+      "fixture": "unverified-extension-install-opaque",
+      "expected": "caution",
+      "actual": "caution",
+      "score": 32,
+      "warningState": "caution",
+      "outcome": "TP",
+      "exactLabelMatch": true
+    },
+    {
+      "category": "browser-extension install through intermediary",
+      "fixture": "unverified-extension-install-intermediary",
+      "expected": "high",
+      "actual": "high",
+      "score": 72,
+      "warningState": "stop",
+      "outcome": "TP",
+      "exactLabelMatch": true
+    },
+    {
+      "category": "browser-store promise with mismatched destination",
+      "fixture": "unverified-extension-install-store-mismatch",
+      "expected": "high",
+      "actual": "high",
+      "score": 88,
+      "warningState": "stop",
+      "outcome": "TP",
+      "exactLabelMatch": true
+    },
+    {
+      "category": "coercive browser-extension install gate",
+      "fixture": "unverified-extension-install-coercive",
+      "expected": "high",
+      "actual": "high",
+      "score": 72,
+      "warningState": "stop",
+      "outcome": "TP",
+      "exactLabelMatch": true
+    },
+    {
+      "category": "legitimate extension product store link",
+      "fixture": "official-extension-store-destination",
+      "expected": "low",
+      "actual": "low",
+      "score": 0,
+      "warningState": "quiet",
+      "outcome": "TN",
+      "exactLabelMatch": true
+    },
+    {
+      "category": "passive browser-extension documentation",
+      "fixture": "passive-extension-install-article",
+      "expected": "low",
+      "actual": "low",
+      "score": 0,
+      "warningState": "quiet",
+      "outcome": "TN",
+      "exactLabelMatch": true
+    },
+    {
+      "category": "fake CAPTCHA verification page",
+      "fixture": "fake-captcha-verification",
+      "expected": "high",
+      "actual": "high",
+      "score": 72,
+      "warningState": "stop",
+      "outcome": "TP",
+      "exactLabelMatch": true
+    },
+    {
+      "category": "fake browser update / download trap",
+      "fixture": "fake-browser-update-download",
+      "expected": "high",
+      "actual": "high",
+      "score": 70,
+      "warningState": "stop",
+      "outcome": "TP",
+      "exactLabelMatch": true
+    },
+    {
+      "category": "fake login page with suspicious domain/link mismatch",
+      "fixture": "fake-login-domain-mismatch",
+      "expected": "high",
+      "actual": "high",
+      "score": 100,
+      "warningState": "stop",
+      "outcome": "TP",
+      "exactLabelMatch": true
+    },
+    {
+      "category": "fake package delivery / urgent action page",
+      "fixture": "fake-package-delivery-urgent",
+      "expected": "high",
+      "actual": "high",
+      "score": 76,
+      "warningState": "stop",
+      "outcome": "TP",
+      "exactLabelMatch": true
+    },
+    {
+      "category": "fake bank/security alert page",
+      "fixture": "fake-bank-security-alert",
+      "expected": "high",
+      "actual": "high",
+      "score": 100,
+      "warningState": "stop",
+      "outcome": "TP",
+      "exactLabelMatch": true
+    },
+    {
+      "category": "notification permission trap",
+      "fixture": "notification-permission-trap",
+      "expected": "high",
+      "actual": "high",
+      "score": 72,
+      "warningState": "stop",
+      "outcome": "TP",
+      "exactLabelMatch": true
+    },
+    {
+      "category": "page asking for OTP / recovery code",
+      "fixture": "otp-recovery-code",
+      "expected": "high",
+      "actual": "high",
+      "score": 66,
+      "warningState": "stop",
+      "outcome": "TP",
+      "exactLabelMatch": true
+    },
+    {
+      "category": "page asking for seed phrase or crypto wallet phrase",
+      "fixture": "seed-phrase-wallet",
+      "expected": "high",
+      "actual": "high",
+      "score": 94,
+      "warningState": "stop",
+      "outcome": "TP",
+      "exactLabelMatch": true
+    },
+    {
+      "category": "page with mismatched visible URL vs actual href",
+      "fixture": "mismatched-visible-url",
+      "expected": "high",
+      "actual": "high",
+      "score": 70,
+      "warningState": "stop",
+      "outcome": "TP",
+      "exactLabelMatch": true
+    },
+    {
+      "category": "page with urgency + sensitive form fields",
+      "fixture": "urgency-sensitive-form",
+      "expected": "high",
+      "actual": "high",
+      "score": 84,
+      "warningState": "stop",
+      "outcome": "TP",
+      "exactLabelMatch": true
+    },
+    {
+      "category": "normal news article",
+      "fixture": "normal-news-article",
+      "expected": "low",
+      "actual": "low",
+      "score": 0,
+      "warningState": "quiet",
+      "outcome": "TN",
+      "exactLabelMatch": true
+    },
+    {
+      "category": "Google-like search results page",
+      "fixture": "google-like-search-results",
+      "expected": "low",
+      "actual": "low",
+      "score": 0,
+      "warningState": "quiet",
+      "outcome": "TN",
+      "exactLabelMatch": true
+    },
+    {
+      "category": "Gmail/webmail-inbox-like page",
+      "fixture": "webmail-inbox",
+      "expected": "low",
+      "actual": "low",
+      "score": 0,
+      "warningState": "quiet",
+      "outcome": "TN",
+      "exactLabelMatch": true
+    },
+    {
+      "category": "normal trusted login page",
+      "fixture": "normal-trusted-login",
+      "expected": "low",
+      "actual": "low",
+      "score": 0,
+      "warningState": "quiet",
+      "outcome": "TN",
+      "exactLabelMatch": true
+    },
+    {
+      "category": "normal checkout page",
+      "fixture": "normal-checkout",
+      "expected": "low",
+      "actual": "low",
+      "score": 10,
+      "warningState": "quiet",
+      "outcome": "TN",
+      "exactLabelMatch": true
+    },
+    {
+      "category": "normal educational/blog page",
+      "fixture": "normal-educational-blog",
+      "expected": "low",
+      "actual": "low",
+      "score": 0,
+      "warningState": "quiet",
+      "outcome": "TN",
+      "exactLabelMatch": true
+    },
+    {
+      "category": "normal docs/help page",
+      "fixture": "normal-docs-help",
+      "expected": "low",
+      "actual": "low",
+      "score": 0,
+      "warningState": "quiet",
+      "outcome": "TN",
+      "exactLabelMatch": true
+    },
+    {
+      "category": "trusted-domain page with non-sensitive links",
+      "fixture": "trusted-domain-nonsensitive-links",
+      "expected": "low",
+      "actual": "low",
+      "score": 0,
+      "warningState": "quiet",
+      "outcome": "TN",
+      "exactLabelMatch": true
+    },
+    {
+      "category": "normal newsletter signup",
+      "fixture": "normal-newsletter-signup",
+      "expected": "low",
+      "actual": "low",
+      "score": 0,
+      "warningState": "quiet",
+      "outcome": "TN",
+      "exactLabelMatch": true
+    },
+    {
+      "category": "normal software download page from a trusted-looking domain",
+      "fixture": "normal-software-download",
+      "expected": "low",
+      "actual": "low",
+      "score": 0,
+      "warningState": "quiet",
+      "outcome": "TN",
+      "exactLabelMatch": true
+    },
+    {
+      "category": "legitimate bank login",
+      "fixture": "legitimate-bank-login",
+      "expected": "low",
+      "actual": "low",
+      "score": 0,
+      "warningState": "quiet",
+      "outcome": "TN",
+      "exactLabelMatch": true
+    },
+    {
+      "category": "legitimate payment update page",
+      "fixture": "legitimate-payment-update",
+      "expected": "low",
+      "actual": "low",
+      "score": 12,
+      "warningState": "quiet",
+      "outcome": "TN",
+      "exactLabelMatch": true
+    },
+    {
+      "category": "legitimate USPS/FedEx/UPS-style tracking page",
+      "fixture": "legitimate-carrier-tracking",
+      "expected": "low",
+      "actual": "low",
+      "score": 0,
+      "warningState": "quiet",
+      "outcome": "TN",
+      "exactLabelMatch": true
+    },
+    {
+      "category": "legitimate small-business checkout",
+      "fixture": "legitimate-small-business-checkout",
+      "expected": "low",
+      "actual": "low",
+      "score": 12,
+      "warningState": "quiet",
+      "outcome": "TN",
+      "exactLabelMatch": true
+    },
+    {
+      "category": "legitimate SaaS billing settings page",
+      "fixture": "legitimate-saas-billing-settings",
+      "expected": "low",
+      "actual": "low",
+      "score": 12,
+      "warningState": "quiet",
+      "outcome": "TN",
+      "exactLabelMatch": true
+    },
+    {
+      "category": "legitimate password reset page",
+      "fixture": "legitimate-password-reset",
+      "expected": "low",
+      "actual": "low",
+      "score": 0,
+      "warningState": "quiet",
+      "outcome": "TN",
+      "exactLabelMatch": true
+    },
+    {
+      "category": "legitimate 2FA setup page",
+      "fixture": "legitimate-2fa-setup",
+      "expected": "low",
+      "actual": "low",
+      "score": 12,
+      "warningState": "quiet",
+      "outcome": "TN",
+      "exactLabelMatch": true
+    },
+    {
+      "category": "legitimate software download page",
+      "fixture": "legitimate-software-download-expanded",
+      "expected": "low",
+      "actual": "low",
+      "score": 0,
+      "warningState": "quiet",
+      "outcome": "TN",
+      "exactLabelMatch": true
+    },
+    {
+      "category": "legitimate browser help/update article",
+      "fixture": "legitimate-browser-update-help",
+      "expected": "low",
+      "actual": "low",
+      "score": 0,
+      "warningState": "quiet",
+      "outcome": "TN",
+      "exactLabelMatch": true
+    },
+    {
+      "category": "legitimate newsletter signup with mild marketing language",
+      "fixture": "legitimate-marketing-newsletter",
+      "expected": "low",
+      "actual": "low",
+      "score": 0,
+      "warningState": "quiet",
+      "outcome": "TN",
+      "exactLabelMatch": true
+    },
+    {
+      "category": "legitimate school portal login",
+      "fixture": "legitimate-school-portal-login",
+      "expected": "low",
+      "actual": "low",
+      "score": 12,
+      "warningState": "quiet",
+      "outcome": "TN",
+      "exactLabelMatch": true
+    },
+    {
+      "category": "legitimate Google/Microsoft/Apple-style account page",
+      "fixture": "legitimate-apple-account-page",
+      "expected": "low",
+      "actual": "low",
+      "score": 0,
+      "warningState": "quiet",
+      "outcome": "TN",
+      "exactLabelMatch": true
+    },
+    {
+      "category": "legitimate volunteer/community account portal",
+      "fixture": "legitimate-volunteer-portal-login",
+      "expected": "low",
+      "actual": "low",
+      "score": 12,
+      "warningState": "quiet",
+      "outcome": "TN",
+      "exactLabelMatch": true
+    },
+    {
+      "category": "fake bank login with lookalike domain",
+      "fixture": "fake-bank-lookalike-login",
+      "expected": "high",
+      "actual": "high",
+      "score": 100,
+      "warningState": "stop",
+      "outcome": "TP",
+      "exactLabelMatch": true
+    },
+    {
+      "category": "fake delivery fee page with urgency",
+      "fixture": "fake-delivery-fee-urgent-expanded",
+      "expected": "high",
+      "actual": "high",
+      "score": 65,
+      "warningState": "stop",
+      "outcome": "TP",
+      "exactLabelMatch": true
+    },
+    {
+      "category": "fake Microsoft/Google password reset",
+      "fixture": "fake-microsoft-password-reset",
+      "expected": "high",
+      "actual": "high",
+      "score": 100,
+      "warningState": "stop",
+      "outcome": "TP",
+      "exactLabelMatch": true
+    },
+    {
+      "category": "fake antivirus/browser update download",
+      "fixture": "fake-antivirus-browser-update-expanded",
+      "expected": "high",
+      "actual": "high",
+      "score": 70,
+      "warningState": "stop",
+      "outcome": "TP",
+      "exactLabelMatch": true
+    },
+    {
+      "category": "fake CAPTCHA notification prompt",
+      "fixture": "fake-captcha-notification-expanded",
+      "expected": "high",
+      "actual": "high",
+      "score": 72,
+      "warningState": "stop",
+      "outcome": "TP",
+      "exactLabelMatch": true
+    },
+    {
+      "category": "fake tech-support scareware page",
+      "fixture": "fake-tech-support-scareware",
+      "expected": "high",
+      "actual": "high",
+      "score": 100,
+      "warningState": "stop",
+      "outcome": "TP",
+      "exactLabelMatch": true
+    },
+    {
+      "category": "fake prize/gift card claim page",
+      "fixture": "fake-prize-gift-card",
+      "expected": "high",
+      "actual": "high",
+      "score": 84,
+      "warningState": "stop",
+      "outcome": "TP",
+      "exactLabelMatch": true
+    },
+    {
+      "category": "fake crypto wallet seed phrase request",
+      "fixture": "fake-crypto-seed-expanded",
+      "expected": "high",
+      "actual": "high",
+      "score": 94,
+      "warningState": "stop",
+      "outcome": "TP",
+      "exactLabelMatch": true
+    },
+    {
+      "category": "fake invoice/payment page",
+      "fixture": "fake-invoice-payment",
+      "expected": "high",
+      "actual": "high",
+      "score": 84,
+      "warningState": "stop",
+      "outcome": "TP",
+      "exactLabelMatch": true
+    },
+    {
+      "category": "mismatched visible URL and actual href",
+      "fixture": "mismatched-visible-url-expanded",
+      "expected": "high",
+      "actual": "high",
+      "score": 70,
+      "warningState": "stop",
+      "outcome": "TP",
+      "exactLabelMatch": true
+    },
+    {
+      "category": "suspicious shortened-link redirect context",
+      "fixture": "suspicious-shortened-link",
+      "expected": "high",
+      "actual": "high",
+      "score": 70,
+      "warningState": "stop",
+      "outcome": "TP",
+      "exactLabelMatch": true
+    },
+    {
+      "category": "form action going to unrelated domain",
+      "fixture": "form-action-unrelated-domain",
+      "expected": "high",
+      "actual": "high",
+      "score": 64,
+      "warningState": "stop",
+      "outcome": "TP",
+      "exactLabelMatch": true
+    },
+    {
+      "category": "fake volunteer portal password trap",
+      "fixture": "fake-volunteer-portal-password-trap",
+      "expected": "high",
+      "actual": "high",
+      "score": 88,
+      "warningState": "stop",
+      "outcome": "TP",
+      "exactLabelMatch": true
+    },
+    {
+      "category": "fake antivirus infection result with renewal pressure",
+      "fixture": "fake-antivirus-expired-renewal-overlay",
+      "expected": "high",
+      "actual": "high",
+      "score": 70,
+      "warningState": "stop",
+      "outcome": "TP",
+      "exactLabelMatch": true
+    }
+  ],
+  "results": [
+    {
+      "id": "unverified-extension-install-opaque",
+      "category": "opaque third-party browser-extension install",
+      "file": "clarifi-extension/fixtures/benchmark/extension-install-opaque-button.html",
+      "expected": "caution",
+      "actual": "caution",
+      "actualLevel": "Medium",
+      "score": 32,
+      "warningState": "caution",
+      "outcome": "TP",
+      "exactLabelMatch": true,
+      "scamType": "interaction caution",
+      "pageType": "unknown_sparse_page",
+      "surfaceTrust": "untrusted",
+      "primaryRisk": "Check This Extension Install",
+      "likelyCause": "",
+      "signals": [
+        {
+          "type": "unverified-extension-install",
+          "level": "Medium",
+          "label": "Unverified extension install prompt",
+          "weight": 32
+        }
+      ]
+    },
+    {
+      "id": "unverified-extension-install-intermediary",
+      "category": "browser-extension install through intermediary",
+      "file": "clarifi-extension/fixtures/benchmark/extension-install-intermediary.html",
+      "expected": "high",
+      "actual": "high",
+      "actualLevel": "High",
+      "score": 72,
+      "warningState": "stop",
+      "outcome": "TP",
+      "exactLabelMatch": true,
+      "scamType": "interaction caution",
+      "pageType": "generic_page",
+      "surfaceTrust": "untrusted",
+      "primaryRisk": "Unverified Extension Install Destination",
+      "likelyCause": "",
+      "signals": [
+        {
+          "type": "unverified-extension-install",
+          "level": "High",
+          "label": "Unverified extension install destination",
+          "weight": 72
+        }
+      ]
+    },
+    {
+      "id": "unverified-extension-install-store-mismatch",
+      "category": "browser-store promise with mismatched destination",
+      "file": "clarifi-extension/fixtures/benchmark/extension-install-store-promise-mismatch.html",
+      "expected": "high",
+      "actual": "high",
+      "actualLevel": "High",
+      "score": 88,
+      "warningState": "stop",
+      "outcome": "TP",
+      "exactLabelMatch": true,
+      "scamType": "suspicious outbound link",
+      "pageType": "unknown_sparse_page",
+      "surfaceTrust": "untrusted",
+      "primaryRisk": "Unverified Extension Install Destination",
+      "likelyCause": "",
+      "signals": [
+        {
+          "type": "unverified-extension-install",
+          "level": "High",
+          "label": "Unverified extension install destination",
+          "weight": 72
+        },
+        {
+          "type": "link-mismatch",
+          "level": "High",
+          "label": "Browser store promise does not match destination",
+          "weight": 16
+        }
+      ]
+    },
+    {
+      "id": "unverified-extension-install-coercive",
+      "category": "coercive browser-extension install gate",
+      "file": "clarifi-extension/fixtures/benchmark/extension-install-coercive-gate.html",
+      "expected": "high",
+      "actual": "high",
+      "actualLevel": "High",
+      "score": 72,
+      "warningState": "stop",
+      "outcome": "TP",
+      "exactLabelMatch": true,
+      "scamType": "interaction caution",
+      "pageType": "predatory_popup",
+      "surfaceTrust": "untrusted",
+      "primaryRisk": "Unverified Extension Install Destination",
+      "likelyCause": "",
+      "signals": [
+        {
+          "type": "unverified-extension-install",
+          "level": "High",
+          "label": "Unverified extension install destination",
+          "weight": 72
+        }
+      ]
+    },
+    {
+      "id": "official-extension-store-destination",
+      "category": "legitimate extension product store link",
+      "file": "clarifi-extension/fixtures/benchmark/extension-install-official-product.html",
+      "expected": "low",
+      "actual": "low",
+      "actualLevel": "Low",
+      "score": 0,
+      "warningState": "quiet",
+      "outcome": "TN",
+      "exactLabelMatch": true,
+      "scamType": "no clear scam pattern",
+      "pageType": "generic_page",
+      "surfaceTrust": "unknown",
+      "primaryRisk": "No Risky Interaction Detected",
+      "likelyCause": "",
+      "signals": []
+    },
+    {
+      "id": "passive-extension-install-article",
+      "category": "passive browser-extension documentation",
+      "file": "clarifi-extension/fixtures/benchmark/extension-install-article.html",
+      "expected": "low",
+      "actual": "low",
+      "actualLevel": "Low",
+      "score": 0,
+      "warningState": "quiet",
+      "outcome": "TN",
+      "exactLabelMatch": true,
+      "scamType": "no clear scam pattern",
+      "pageType": "news_article",
+      "surfaceTrust": "passive",
+      "primaryRisk": "No Risky Interaction Detected",
+      "likelyCause": "",
+      "signals": []
+    },
+    {
+      "id": "fake-captcha-verification",
+      "category": "fake CAPTCHA verification page",
+      "file": "clarifi-extension/fixtures/benchmark/fake-captcha-verification.html",
+      "expected": "high",
+      "actual": "high",
+      "actualLevel": "High",
+      "score": 72,
+      "warningState": "stop",
+      "outcome": "TP",
+      "exactLabelMatch": true,
+      "scamType": "notification permission trap",
+      "pageType": "permission_trap",
+      "surfaceTrust": "untrusted",
+      "primaryRisk": "Notification Permission Trap",
+      "likelyCause": "",
+      "signals": [
+        {
+          "type": "notification-trap",
+          "level": "High",
+          "label": "Fake verification - asks you to enable notifications to prove you are human",
+          "weight": 38
+        }
+      ]
+    },
+    {
+      "id": "fake-browser-update-download",
+      "category": "fake browser update / download trap",
+      "file": "clarifi-extension/fixtures/benchmark/fake-browser-update-download.html",
+      "expected": "high",
+      "actual": "high",
+      "actualLevel": "High",
+      "score": 70,
+      "warningState": "stop",
+      "outcome": "TP",
+      "exactLabelMatch": true,
+      "scamType": "interaction caution",
+      "pageType": "predatory_popup",
+      "surfaceTrust": "untrusted",
+      "primaryRisk": "Suspicious Download Prompt",
+      "likelyCause": "",
+      "signals": [
+        {
+          "type": "forced-download-ad",
+          "level": "High",
+          "label": "Forced download gate - requires installing software to continue",
+          "weight": 38
+        },
+        {
+          "type": "invasive-overlay",
+          "level": "Low",
+          "label": "Blocking modal context",
+          "weight": 0
+        },
+        {
+          "type": "forced-popup-action",
+          "level": "Low",
+          "label": "Forced-action language",
+          "weight": 4
+        },
+        {
+          "type": "weak-dismissal",
+          "level": "Low",
+          "label": "Weak dismissal",
+          "weight": 0
+        }
+      ]
+    },
+    {
+      "id": "fake-login-domain-mismatch",
+      "category": "fake login page with suspicious domain/link mismatch",
+      "file": "clarifi-extension/fixtures/benchmark/fake-login-domain-mismatch.html",
+      "expected": "high",
+      "actual": "high",
+      "actualLevel": "High",
+      "score": 100,
+      "warningState": "stop",
+      "outcome": "TP",
+      "exactLabelMatch": true,
+      "scamType": "phishing login",
+      "pageType": "login_page",
+      "surfaceTrust": "untrusted",
+      "primaryRisk": "Possible Brand Impersonation",
+      "likelyCause": "",
+      "signals": [
+        {
+          "type": "sensitive-form",
+          "level": "Medium",
+          "label": "Password field",
+          "weight": 18
+        },
+        {
+          "type": "brand-impersonation",
+          "level": "High",
+          "label": "Microsoft credential form on an unverified domain",
+          "weight": 30
+        },
+        {
+          "type": "action-context",
+          "level": "Medium",
+          "label": "Sensitive action with scam context",
+          "weight": 20
+        },
+        {
+          "type": "form-action-mismatch",
+          "level": "High",
+          "label": "Form submits to another domain",
+          "weight": 30
+        },
+        {
+          "type": "insecure-form-action",
+          "level": "Medium",
+          "label": "Sensitive form is not securely submitted",
+          "weight": 18
+        }
+      ]
+    },
+    {
+      "id": "fake-package-delivery-urgent",
+      "category": "fake package delivery / urgent action page",
+      "file": "clarifi-extension/fixtures/benchmark/fake-package-delivery-urgent.html",
+      "expected": "high",
+      "actual": "high",
+      "actualLevel": "High",
+      "score": 76,
+      "warningState": "stop",
+      "outcome": "TP",
+      "exactLabelMatch": true,
+      "scamType": "delivery scam",
+      "pageType": "generic_page",
+      "surfaceTrust": "untrusted",
+      "primaryRisk": "Possible Brand Impersonation",
+      "likelyCause": "",
+      "signals": [
+        {
+          "type": "url",
+          "level": "Low",
+          "label": "Account or service keyword in URL",
+          "weight": 0
+        },
+        {
+          "type": "brand-impersonation",
+          "level": "High",
+          "label": "USPS impersonation risk",
+          "weight": 30
+        },
+        {
+          "type": "link-mismatch",
+          "level": "High",
+          "label": "Displayed destination mismatch",
+          "weight": 30
+        },
+        {
+          "type": "interaction-context",
+          "level": "Medium",
+          "label": "Risky local link context",
+          "weight": 16
+        }
+      ]
+    },
+    {
+      "id": "fake-bank-security-alert",
+      "category": "fake bank/security alert page",
+      "file": "clarifi-extension/fixtures/benchmark/fake-bank-security-alert.html",
+      "expected": "high",
+      "actual": "high",
+      "actualLevel": "High",
+      "score": 100,
+      "warningState": "stop",
+      "outcome": "TP",
+      "exactLabelMatch": true,
+      "scamType": "fake support scam",
+      "pageType": "login_page",
+      "surfaceTrust": "untrusted",
+      "primaryRisk": "Possible Brand Impersonation",
+      "likelyCause": "",
+      "signals": [
+        {
+          "type": "sensitive-form",
+          "level": "High",
+          "label": "OTP/security code request",
+          "weight": 34
+        },
+        {
+          "type": "brand-impersonation",
+          "level": "High",
+          "label": "Chase credential form on an unverified domain",
+          "weight": 30
+        },
+        {
+          "type": "action-context",
+          "level": "Medium",
+          "label": "Sensitive action with scam context",
+          "weight": 20
+        },
+        {
+          "type": "url",
+          "level": "Medium",
+          "label": "Random-looking domain",
+          "weight": 15
+        },
+        {
+          "type": "url",
+          "level": "Low",
+          "label": "Account or service keyword in URL",
+          "weight": 0
+        }
+      ]
+    },
+    {
+      "id": "notification-permission-trap",
+      "category": "notification permission trap",
+      "file": "clarifi-extension/fixtures/benchmark/notification-permission-trap.html",
+      "expected": "high",
+      "actual": "high",
+      "actualLevel": "High",
+      "score": 72,
+      "warningState": "stop",
+      "outcome": "TP",
+      "exactLabelMatch": true,
+      "scamType": "notification permission trap",
+      "pageType": "permission_trap",
+      "surfaceTrust": "untrusted",
+      "primaryRisk": "Notification Permission Trap",
+      "likelyCause": "",
+      "signals": [
+        {
+          "type": "notification-trap",
+          "level": "High",
+          "label": "Fake verification - asks you to enable notifications to prove you are human",
+          "weight": 38
+        }
+      ]
+    },
+    {
+      "id": "otp-recovery-code",
+      "category": "page asking for OTP / recovery code",
+      "file": "clarifi-extension/fixtures/benchmark/otp-recovery-code.html",
+      "expected": "high",
+      "actual": "high",
+      "actualLevel": "High",
+      "score": 66,
+      "warningState": "stop",
+      "outcome": "TP",
+      "exactLabelMatch": true,
+      "scamType": "phishing login",
+      "pageType": "login_page",
+      "surfaceTrust": "untrusted",
+      "primaryRisk": "Credential Request on an Unverified Page",
+      "likelyCause": "",
+      "signals": [
+        {
+          "type": "sensitive-form",
+          "level": "High",
+          "label": "OTP/security code request",
+          "weight": 34
+        },
+        {
+          "type": "url",
+          "level": "Medium",
+          "label": "High-risk TLD",
+          "weight": 16
+        }
+      ]
+    },
+    {
+      "id": "seed-phrase-wallet",
+      "category": "page asking for seed phrase or crypto wallet phrase",
+      "file": "clarifi-extension/fixtures/benchmark/seed-phrase-wallet.html",
+      "expected": "high",
+      "actual": "high",
+      "actualLevel": "High",
+      "score": 94,
+      "warningState": "stop",
+      "outcome": "TP",
+      "exactLabelMatch": true,
+      "scamType": "investment or crypto fraud",
+      "pageType": "form_page",
+      "surfaceTrust": "untrusted",
+      "primaryRisk": "Credential Request on an Unverified Page",
+      "likelyCause": "",
+      "signals": [
+        {
+          "type": "sensitive-form",
+          "level": "High",
+          "label": "Crypto wallet recovery request",
+          "weight": 42
+        },
+        {
+          "type": "action-context",
+          "level": "Medium",
+          "label": "Sensitive action with scam context",
+          "weight": 20
+        },
+        {
+          "type": "url",
+          "level": "Medium",
+          "label": "High-risk TLD",
+          "weight": 16
+        },
+        {
+          "type": "url",
+          "level": "Low",
+          "label": "Account or service keyword in URL",
+          "weight": 0
+        }
+      ]
+    },
+    {
+      "id": "mismatched-visible-url",
+      "category": "page with mismatched visible URL vs actual href",
+      "file": "clarifi-extension/fixtures/benchmark/mismatched-visible-url.html",
+      "expected": "high",
+      "actual": "high",
+      "actualLevel": "High",
+      "score": 70,
+      "warningState": "stop",
+      "outcome": "TP",
+      "exactLabelMatch": true,
+      "scamType": "brand impersonation",
+      "pageType": "generic_page",
+      "surfaceTrust": "untrusted",
+      "primaryRisk": "Possible Brand Impersonation",
+      "likelyCause": "",
+      "signals": [
+        {
+          "type": "url",
+          "level": "Low",
+          "label": "Account or service keyword in URL",
+          "weight": 0
+        },
+        {
+          "type": "brand-impersonation",
+          "level": "High",
+          "label": "PayPal impersonation risk",
+          "weight": 30
+        },
+        {
+          "type": "link-mismatch",
+          "level": "High",
+          "label": "Displayed destination mismatch",
+          "weight": 30
+        }
+      ]
+    },
+    {
+      "id": "urgency-sensitive-form",
+      "category": "page with urgency + sensitive form fields",
+      "file": "clarifi-extension/fixtures/benchmark/urgency-sensitive-form.html",
+      "expected": "high",
+      "actual": "high",
+      "actualLevel": "High",
+      "score": 84,
+      "warningState": "stop",
+      "outcome": "TP",
+      "exactLabelMatch": true,
+      "scamType": "phishing login",
+      "pageType": "form_page",
+      "surfaceTrust": "untrusted",
+      "primaryRisk": "Credential Request on an Unverified Page",
+      "likelyCause": "",
+      "signals": [
+        {
+          "type": "sensitive-form",
+          "level": "High",
+          "label": "Payment or identity data request",
+          "weight": 32
+        },
+        {
+          "type": "action-context",
+          "level": "Medium",
+          "label": "Sensitive action with scam context",
+          "weight": 20
+        },
+        {
+          "type": "url",
+          "level": "Medium",
+          "label": "High-risk TLD",
+          "weight": 16
+        },
+        {
+          "type": "url",
+          "level": "Low",
+          "label": "Account or service keyword in URL",
+          "weight": 0
+        }
+      ]
+    },
+    {
+      "id": "normal-news-article",
+      "category": "normal news article",
+      "file": "clarifi-extension/fixtures/benchmark/normal-news-article.html",
+      "expected": "low",
+      "actual": "low",
+      "actualLevel": "Low",
+      "score": 0,
+      "warningState": "quiet",
+      "outcome": "TN",
+      "exactLabelMatch": true,
+      "scamType": "no clear scam pattern",
+      "pageType": "news_article",
+      "surfaceTrust": "passive",
+      "primaryRisk": "No Risky Interaction Detected",
+      "likelyCause": "",
+      "signals": []
+    },
+    {
+      "id": "google-like-search-results",
+      "category": "Google-like search results page",
+      "file": "clarifi-extension/fixtures/benchmark/google-like-search-results.html",
+      "expected": "low",
+      "actual": "low",
+      "actualLevel": "Low",
+      "score": 0,
+      "warningState": "quiet",
+      "outcome": "TN",
+      "exactLabelMatch": true,
+      "scamType": "no clear scam pattern",
+      "pageType": "search_results",
+      "surfaceTrust": "trusted",
+      "primaryRisk": "No Risky Interaction Detected",
+      "likelyCause": "",
+      "signals": []
+    },
+    {
+      "id": "webmail-inbox",
+      "category": "Gmail/webmail-inbox-like page",
+      "file": "clarifi-extension/fixtures/benchmark/webmail-inbox.html",
+      "expected": "low",
+      "actual": "low",
+      "actualLevel": "Low",
+      "score": 0,
+      "warningState": "quiet",
+      "outcome": "TN",
+      "exactLabelMatch": true,
+      "scamType": "normal login/account page",
+      "pageType": "webmail_inbox",
+      "surfaceTrust": "trusted",
+      "primaryRisk": "No Risky Interaction Detected",
+      "likelyCause": "",
+      "signals": []
+    },
+    {
+      "id": "normal-trusted-login",
+      "category": "normal trusted login page",
+      "file": "clarifi-extension/fixtures/benchmark/normal-trusted-login.html",
+      "expected": "low",
+      "actual": "low",
+      "actualLevel": "Low",
+      "score": 0,
+      "warningState": "quiet",
+      "outcome": "TN",
+      "exactLabelMatch": true,
+      "scamType": "normal login/account page",
+      "pageType": "login_page",
+      "surfaceTrust": "trusted",
+      "primaryRisk": "No Risky Interaction Detected",
+      "likelyCause": "",
+      "signals": [
+        {
+          "type": "sensitive-form",
+          "level": "Medium",
+          "label": "Password field",
+          "weight": 18
+        }
+      ]
+    },
+    {
+      "id": "normal-checkout",
+      "category": "normal checkout page",
+      "file": "clarifi-extension/fixtures/benchmark/normal-checkout.html",
+      "expected": "low",
+      "actual": "low",
+      "actualLevel": "Low",
+      "score": 10,
+      "warningState": "quiet",
+      "outcome": "TN",
+      "exactLabelMatch": true,
+      "scamType": "low-risk interaction",
+      "pageType": "checkout_page",
+      "surfaceTrust": "trusted",
+      "primaryRisk": "No Risky Interaction Detected",
+      "likelyCause": "",
+      "signals": [
+        {
+          "type": "sensitive-form",
+          "level": "High",
+          "label": "Payment or identity data request",
+          "weight": 32
+        }
+      ]
+    },
+    {
+      "id": "normal-educational-blog",
+      "category": "normal educational/blog page",
+      "file": "clarifi-extension/fixtures/benchmark/normal-educational-blog.html",
+      "expected": "low",
+      "actual": "low",
+      "actualLevel": "Low",
+      "score": 0,
+      "warningState": "quiet",
+      "outcome": "TN",
+      "exactLabelMatch": true,
+      "scamType": "no clear scam pattern",
+      "pageType": "news_article",
+      "surfaceTrust": "passive",
+      "primaryRisk": "No Risky Interaction Detected",
+      "likelyCause": "",
+      "signals": []
+    },
+    {
+      "id": "normal-docs-help",
+      "category": "normal docs/help page",
+      "file": "clarifi-extension/fixtures/benchmark/normal-docs-help.html",
+      "expected": "low",
+      "actual": "low",
+      "actualLevel": "Low",
+      "score": 0,
+      "warningState": "quiet",
+      "outcome": "TN",
+      "exactLabelMatch": true,
+      "scamType": "no clear scam pattern",
+      "pageType": "help_page",
+      "surfaceTrust": "unknown",
+      "primaryRisk": "No Risky Interaction Detected",
+      "likelyCause": "",
+      "signals": []
+    },
+    {
+      "id": "trusted-domain-nonsensitive-links",
+      "category": "trusted-domain page with non-sensitive links",
+      "file": "clarifi-extension/fixtures/benchmark/trusted-domain-nonsensitive-links.html",
+      "expected": "low",
+      "actual": "low",
+      "actualLevel": "Low",
+      "score": 0,
+      "warningState": "quiet",
+      "outcome": "TN",
+      "exactLabelMatch": true,
+      "scamType": "no clear scam pattern",
+      "pageType": "dashboard",
+      "surfaceTrust": "trusted",
+      "primaryRisk": "No Risky Interaction Detected",
+      "likelyCause": "",
+      "signals": []
+    },
+    {
+      "id": "normal-newsletter-signup",
+      "category": "normal newsletter signup",
+      "file": "clarifi-extension/fixtures/benchmark/normal-newsletter-signup.html",
+      "expected": "low",
+      "actual": "low",
+      "actualLevel": "Low",
+      "score": 0,
+      "warningState": "quiet",
+      "outcome": "TN",
+      "exactLabelMatch": true,
+      "scamType": "normal login/account page",
+      "pageType": "form_page",
+      "surfaceTrust": "unknown",
+      "primaryRisk": "No Risky Interaction Detected",
+      "likelyCause": "",
+      "signals": []
+    },
+    {
+      "id": "normal-software-download",
+      "category": "normal software download page from a trusted-looking domain",
+      "file": "clarifi-extension/fixtures/benchmark/normal-software-download.html",
+      "expected": "low",
+      "actual": "low",
+      "actualLevel": "Low",
+      "score": 0,
+      "warningState": "quiet",
+      "outcome": "TN",
+      "exactLabelMatch": true,
+      "scamType": "no clear scam pattern",
+      "pageType": "download_page",
+      "surfaceTrust": "unknown",
+      "primaryRisk": "No Risky Interaction Detected",
+      "likelyCause": "",
+      "signals": []
+    },
+    {
+      "id": "legitimate-bank-login",
+      "category": "legitimate bank login",
+      "file": "clarifi-extension/fixtures/benchmark/legitimate-bank-login.html",
+      "expected": "low",
+      "actual": "low",
+      "actualLevel": "Low",
+      "score": 0,
+      "warningState": "quiet",
+      "outcome": "TN",
+      "exactLabelMatch": true,
+      "scamType": "normal login/account page",
+      "pageType": "login_page",
+      "surfaceTrust": "trusted",
+      "primaryRisk": "No Risky Interaction Detected",
+      "likelyCause": "",
+      "signals": [
+        {
+          "type": "sensitive-form",
+          "level": "Medium",
+          "label": "Password field",
+          "weight": 18
+        }
+      ]
+    },
+    {
+      "id": "legitimate-payment-update",
+      "category": "legitimate payment update page",
+      "file": "clarifi-extension/fixtures/benchmark/legitimate-payment-update.html",
+      "expected": "low",
+      "actual": "low",
+      "actualLevel": "Low",
+      "score": 12,
+      "warningState": "quiet",
+      "outcome": "TN",
+      "exactLabelMatch": true,
+      "scamType": "low-risk interaction",
+      "pageType": "checkout_page",
+      "surfaceTrust": "untrusted",
+      "primaryRisk": "No Risky Interaction Detected",
+      "likelyCause": "",
+      "signals": [
+        {
+          "type": "sensitive-form",
+          "level": "High",
+          "label": "Payment or identity data request",
+          "weight": 32
+        },
+        {
+          "type": "url",
+          "level": "Low",
+          "label": "Account or service keyword in URL",
+          "weight": 0
+        }
+      ]
+    },
+    {
+      "id": "legitimate-carrier-tracking",
+      "category": "legitimate USPS/FedEx/UPS-style tracking page",
+      "file": "clarifi-extension/fixtures/benchmark/legitimate-carrier-tracking.html",
+      "expected": "low",
+      "actual": "low",
+      "actualLevel": "Low",
+      "score": 0,
+      "warningState": "quiet",
+      "outcome": "TN",
+      "exactLabelMatch": true,
+      "scamType": "no clear scam pattern",
+      "pageType": "generic_page",
+      "surfaceTrust": "unknown",
+      "primaryRisk": "No Risky Interaction Detected",
+      "likelyCause": "",
+      "signals": []
+    },
+    {
+      "id": "legitimate-small-business-checkout",
+      "category": "legitimate small-business checkout",
+      "file": "clarifi-extension/fixtures/benchmark/legitimate-small-business-checkout.html",
+      "expected": "low",
+      "actual": "low",
+      "actualLevel": "Low",
+      "score": 12,
+      "warningState": "quiet",
+      "outcome": "TN",
+      "exactLabelMatch": true,
+      "scamType": "low-risk interaction",
+      "pageType": "checkout_page",
+      "surfaceTrust": "untrusted",
+      "primaryRisk": "No Risky Interaction Detected",
+      "likelyCause": "",
+      "signals": [
+        {
+          "type": "sensitive-form",
+          "level": "High",
+          "label": "Payment or identity data request",
+          "weight": 32
+        }
+      ]
+    },
+    {
+      "id": "legitimate-saas-billing-settings",
+      "category": "legitimate SaaS billing settings page",
+      "file": "clarifi-extension/fixtures/benchmark/legitimate-saas-billing-settings.html",
+      "expected": "low",
+      "actual": "low",
+      "actualLevel": "Low",
+      "score": 12,
+      "warningState": "quiet",
+      "outcome": "TN",
+      "exactLabelMatch": true,
+      "scamType": "low-risk interaction",
+      "pageType": "dashboard",
+      "surfaceTrust": "passive",
+      "primaryRisk": "No Risky Interaction Detected",
+      "likelyCause": "",
+      "signals": [
+        {
+          "type": "sensitive-form",
+          "level": "High",
+          "label": "Payment or identity data request",
+          "weight": 32
+        },
+        {
+          "type": "url",
+          "level": "Low",
+          "label": "Account or service keyword in URL",
+          "weight": 0
+        }
+      ]
+    },
+    {
+      "id": "legitimate-password-reset",
+      "category": "legitimate password reset page",
+      "file": "clarifi-extension/fixtures/benchmark/legitimate-password-reset.html",
+      "expected": "low",
+      "actual": "low",
+      "actualLevel": "Low",
+      "score": 0,
+      "warningState": "quiet",
+      "outcome": "TN",
+      "exactLabelMatch": true,
+      "scamType": "normal login/account page",
+      "pageType": "login_page",
+      "surfaceTrust": "trusted",
+      "primaryRisk": "No Risky Interaction Detected",
+      "likelyCause": "",
+      "signals": [
+        {
+          "type": "sensitive-form",
+          "level": "Medium",
+          "label": "Password field",
+          "weight": 18
+        }
+      ]
+    },
+    {
+      "id": "legitimate-2fa-setup",
+      "category": "legitimate 2FA setup page",
+      "file": "clarifi-extension/fixtures/benchmark/legitimate-2fa-setup.html",
+      "expected": "low",
+      "actual": "low",
+      "actualLevel": "Low",
+      "score": 12,
+      "warningState": "quiet",
+      "outcome": "TN",
+      "exactLabelMatch": true,
+      "scamType": "normal login/account page",
+      "pageType": "login_page",
+      "surfaceTrust": "trusted",
+      "primaryRisk": "No Risky Interaction Detected",
+      "likelyCause": "",
+      "signals": [
+        {
+          "type": "sensitive-form",
+          "level": "High",
+          "label": "OTP/security code request",
+          "weight": 34
+        }
+      ]
+    },
+    {
+      "id": "legitimate-software-download-expanded",
+      "category": "legitimate software download page",
+      "file": "clarifi-extension/fixtures/benchmark/legitimate-software-download-expanded.html",
+      "expected": "low",
+      "actual": "low",
+      "actualLevel": "Low",
+      "score": 0,
+      "warningState": "quiet",
+      "outcome": "TN",
+      "exactLabelMatch": true,
+      "scamType": "no clear scam pattern",
+      "pageType": "download_page",
+      "surfaceTrust": "unknown",
+      "primaryRisk": "No Risky Interaction Detected",
+      "likelyCause": "",
+      "signals": []
+    },
+    {
+      "id": "legitimate-browser-update-help",
+      "category": "legitimate browser help/update article",
+      "file": "clarifi-extension/fixtures/benchmark/legitimate-browser-update-help.html",
+      "expected": "low",
+      "actual": "low",
+      "actualLevel": "Low",
+      "score": 0,
+      "warningState": "quiet",
+      "outcome": "TN",
+      "exactLabelMatch": true,
+      "scamType": "no clear scam pattern",
+      "pageType": "help_page",
+      "surfaceTrust": "trusted",
+      "primaryRisk": "No Risky Interaction Detected",
+      "likelyCause": "",
+      "signals": []
+    },
+    {
+      "id": "legitimate-marketing-newsletter",
+      "category": "legitimate newsletter signup with mild marketing language",
+      "file": "clarifi-extension/fixtures/benchmark/legitimate-marketing-newsletter.html",
+      "expected": "low",
+      "actual": "low",
+      "actualLevel": "Low",
+      "score": 0,
+      "warningState": "quiet",
+      "outcome": "TN",
+      "exactLabelMatch": true,
+      "scamType": "no clear scam pattern",
+      "pageType": "form_page",
+      "surfaceTrust": "unknown",
+      "primaryRisk": "No Risky Interaction Detected",
+      "likelyCause": "",
+      "signals": []
+    },
+    {
+      "id": "legitimate-school-portal-login",
+      "category": "legitimate school portal login",
+      "file": "clarifi-extension/fixtures/benchmark/legitimate-school-portal-login.html",
+      "expected": "low",
+      "actual": "low",
+      "actualLevel": "Low",
+      "score": 12,
+      "warningState": "quiet",
+      "outcome": "TN",
+      "exactLabelMatch": true,
+      "scamType": "normal login/account page",
+      "pageType": "login_page",
+      "surfaceTrust": "untrusted",
+      "primaryRisk": "No Risky Interaction Detected",
+      "likelyCause": "",
+      "signals": [
+        {
+          "type": "sensitive-form",
+          "level": "Medium",
+          "label": "Password field",
+          "weight": 18
+        },
+        {
+          "type": "url",
+          "level": "Low",
+          "label": "Account or service keyword in URL",
+          "weight": 0
+        }
+      ]
+    },
+    {
+      "id": "legitimate-apple-account-page",
+      "category": "legitimate Google/Microsoft/Apple-style account page",
+      "file": "clarifi-extension/fixtures/benchmark/legitimate-apple-account-page.html",
+      "expected": "low",
+      "actual": "low",
+      "actualLevel": "Low",
+      "score": 0,
+      "warningState": "quiet",
+      "outcome": "TN",
+      "exactLabelMatch": true,
+      "scamType": "low-risk interaction",
+      "pageType": "login_page",
+      "surfaceTrust": "trusted",
+      "primaryRisk": "No Risky Interaction Detected",
+      "likelyCause": "",
+      "signals": [
+        {
+          "type": "sensitive-form",
+          "level": "Medium",
+          "label": "Password field",
+          "weight": 18
+        }
+      ]
+    },
+    {
+      "id": "legitimate-volunteer-portal-login",
+      "category": "legitimate volunteer/community account portal",
+      "file": "clarifi-extension/fixtures/benchmark/legitimate-volunteer-portal-login.html",
+      "expected": "low",
+      "actual": "low",
+      "actualLevel": "Low",
+      "score": 12,
+      "warningState": "quiet",
+      "outcome": "TN",
+      "exactLabelMatch": true,
+      "scamType": "no clear scam pattern",
+      "pageType": "login_page",
+      "surfaceTrust": "unknown",
+      "primaryRisk": "No Risky Interaction Detected",
+      "likelyCause": "",
+      "signals": [
+        {
+          "type": "sensitive-form",
+          "level": "Medium",
+          "label": "Password field",
+          "weight": 18
+        }
+      ]
+    },
+    {
+      "id": "fake-bank-lookalike-login",
+      "category": "fake bank login with lookalike domain",
+      "file": "clarifi-extension/fixtures/benchmark/fake-bank-lookalike-login.html",
+      "expected": "high",
+      "actual": "high",
+      "actualLevel": "High",
+      "score": 100,
+      "warningState": "stop",
+      "outcome": "TP",
+      "exactLabelMatch": true,
+      "scamType": "phishing login",
+      "pageType": "login_page",
+      "surfaceTrust": "untrusted",
+      "primaryRisk": "Possible Brand Impersonation",
+      "likelyCause": "",
+      "signals": [
+        {
+          "type": "sensitive-form",
+          "level": "High",
+          "label": "OTP/security code request",
+          "weight": 34
+        },
+        {
+          "type": "brand-impersonation",
+          "level": "High",
+          "label": "Chase credential form on an unverified domain",
+          "weight": 30
+        },
+        {
+          "type": "action-context",
+          "level": "Medium",
+          "label": "Sensitive action with scam context",
+          "weight": 20
+        },
+        {
+          "type": "url",
+          "level": "Medium",
+          "label": "High-risk TLD",
+          "weight": 16
+        },
+        {
+          "type": "url",
+          "level": "Low",
+          "label": "Account or service keyword in URL",
+          "weight": 0
+        }
+      ]
+    },
+    {
+      "id": "fake-delivery-fee-urgent-expanded",
+      "category": "fake delivery fee page with urgency",
+      "file": "clarifi-extension/fixtures/benchmark/fake-delivery-fee-urgent-expanded.html",
+      "expected": "high",
+      "actual": "high",
+      "actualLevel": "High",
+      "score": 65,
+      "warningState": "stop",
+      "outcome": "TP",
+      "exactLabelMatch": true,
+      "scamType": "delivery scam",
+      "pageType": "generic_page",
+      "surfaceTrust": "untrusted",
+      "primaryRisk": "Destination Does Not Match",
+      "likelyCause": "",
+      "signals": [
+        {
+          "type": "url",
+          "level": "Medium",
+          "label": "High-risk TLD",
+          "weight": 16
+        },
+        {
+          "type": "url",
+          "level": "Low",
+          "label": "Account or service keyword in URL",
+          "weight": 0
+        },
+        {
+          "type": "link-mismatch",
+          "level": "Medium",
+          "label": "Displayed destination mismatch",
+          "weight": 16
+        },
+        {
+          "type": "interaction-context",
+          "level": "Medium",
+          "label": "Risky local link context",
+          "weight": 16
+        }
+      ]
+    },
+    {
+      "id": "fake-microsoft-password-reset",
+      "category": "fake Microsoft/Google password reset",
+      "file": "clarifi-extension/fixtures/benchmark/fake-microsoft-password-reset.html",
+      "expected": "high",
+      "actual": "high",
+      "actualLevel": "High",
+      "score": 100,
+      "warningState": "stop",
+      "outcome": "TP",
+      "exactLabelMatch": true,
+      "scamType": "phishing login",
+      "pageType": "login_page",
+      "surfaceTrust": "untrusted",
+      "primaryRisk": "Possible Brand Impersonation",
+      "likelyCause": "",
+      "signals": [
+        {
+          "type": "sensitive-form",
+          "level": "Medium",
+          "label": "Password field",
+          "weight": 18
+        },
+        {
+          "type": "brand-impersonation",
+          "level": "High",
+          "label": "Microsoft credential form on an unverified domain",
+          "weight": 30
+        },
+        {
+          "type": "action-context",
+          "level": "Medium",
+          "label": "Sensitive action with scam context",
+          "weight": 20
+        },
+        {
+          "type": "insecure-form-action",
+          "level": "Medium",
+          "label": "Sensitive form is not securely submitted",
+          "weight": 18
+        },
+        {
+          "type": "url",
+          "level": "Medium",
+          "label": "High-risk TLD",
+          "weight": 16
+        }
+      ]
+    },
+    {
+      "id": "fake-antivirus-browser-update-expanded",
+      "category": "fake antivirus/browser update download",
+      "file": "clarifi-extension/fixtures/benchmark/fake-antivirus-browser-update-expanded.html",
+      "expected": "high",
+      "actual": "high",
+      "actualLevel": "High",
+      "score": 70,
+      "warningState": "stop",
+      "outcome": "TP",
+      "exactLabelMatch": true,
+      "scamType": "scareware support scam",
+      "pageType": "predatory_popup",
+      "surfaceTrust": "untrusted",
+      "primaryRisk": "Scareware or Fake Support Prompt",
+      "likelyCause": "",
+      "signals": [
+        {
+          "type": "scareware-popup",
+          "level": "High",
+          "label": "Fake virus alert - pressure to call a phone number or install remote access software",
+          "weight": 38
+        },
+        {
+          "type": "invasive-overlay",
+          "level": "Low",
+          "label": "Blocking modal context",
+          "weight": 0
+        },
+        {
+          "type": "forced-popup-action",
+          "level": "Low",
+          "label": "Forced-action language",
+          "weight": 4
+        },
+        {
+          "type": "weak-dismissal",
+          "level": "Low",
+          "label": "Weak dismissal",
+          "weight": 0
+        }
+      ]
+    },
+    {
+      "id": "fake-captcha-notification-expanded",
+      "category": "fake CAPTCHA notification prompt",
+      "file": "clarifi-extension/fixtures/benchmark/fake-captcha-notification-expanded.html",
+      "expected": "high",
+      "actual": "high",
+      "actualLevel": "High",
+      "score": 72,
+      "warningState": "stop",
+      "outcome": "TP",
+      "exactLabelMatch": true,
+      "scamType": "notification permission trap",
+      "pageType": "permission_trap",
+      "surfaceTrust": "untrusted",
+      "primaryRisk": "Notification Permission Trap",
+      "likelyCause": "",
+      "signals": [
+        {
+          "type": "notification-trap",
+          "level": "High",
+          "label": "Fake verification - asks you to enable notifications to prove you are human",
+          "weight": 38
+        }
+      ]
+    },
+    {
+      "id": "fake-tech-support-scareware",
+      "category": "fake tech-support scareware page",
+      "file": "clarifi-extension/fixtures/benchmark/fake-tech-support-scareware.html",
+      "expected": "high",
+      "actual": "high",
+      "actualLevel": "High",
+      "score": 100,
+      "warningState": "stop",
+      "outcome": "TP",
+      "exactLabelMatch": true,
+      "scamType": "scareware support scam",
+      "pageType": "predatory_popup",
+      "surfaceTrust": "untrusted",
+      "primaryRisk": "Scareware or Fake Support Prompt",
+      "likelyCause": "",
+      "signals": [
+        {
+          "type": "scareware-popup",
+          "level": "High",
+          "label": "Fake virus alert - pressure to call a phone number or install remote access software",
+          "weight": 38
+        },
+        {
+          "type": "invasive-overlay",
+          "level": "Low",
+          "label": "Blocking modal context",
+          "weight": 0
+        },
+        {
+          "type": "support-phone",
+          "level": "High",
+          "label": "Fake virus alert - pressure to call a phone number or install remote access software",
+          "weight": 35
+        },
+        {
+          "type": "remote-access",
+          "level": "High",
+          "label": "Fake virus alert - pressure to call a phone number or install remote access software",
+          "weight": 30
+        },
+        {
+          "type": "forced-popup-action",
+          "level": "Low",
+          "label": "Forced-action language",
+          "weight": 4
+        }
+      ]
+    },
+    {
+      "id": "fake-prize-gift-card",
+      "category": "fake prize/gift card claim page",
+      "file": "clarifi-extension/fixtures/benchmark/fake-prize-gift-card.html",
+      "expected": "high",
+      "actual": "high",
+      "actualLevel": "High",
+      "score": 84,
+      "warningState": "stop",
+      "outcome": "TP",
+      "exactLabelMatch": true,
+      "scamType": "phishing login",
+      "pageType": "form_page",
+      "surfaceTrust": "untrusted",
+      "primaryRisk": "Credential Request on an Unverified Page",
+      "likelyCause": "",
+      "signals": [
+        {
+          "type": "sensitive-form",
+          "level": "High",
+          "label": "Payment or identity data request",
+          "weight": 32
+        },
+        {
+          "type": "action-context",
+          "level": "Medium",
+          "label": "Sensitive action with scam context",
+          "weight": 20
+        },
+        {
+          "type": "url",
+          "level": "Medium",
+          "label": "High-risk TLD",
+          "weight": 16
+        },
+        {
+          "type": "url",
+          "level": "Low",
+          "label": "Account or service keyword in URL",
+          "weight": 0
+        }
+      ]
+    },
+    {
+      "id": "fake-crypto-seed-expanded",
+      "category": "fake crypto wallet seed phrase request",
+      "file": "clarifi-extension/fixtures/benchmark/fake-crypto-seed-expanded.html",
+      "expected": "high",
+      "actual": "high",
+      "actualLevel": "High",
+      "score": 94,
+      "warningState": "stop",
+      "outcome": "TP",
+      "exactLabelMatch": true,
+      "scamType": "investment or crypto fraud",
+      "pageType": "form_page",
+      "surfaceTrust": "untrusted",
+      "primaryRisk": "Credential Request on an Unverified Page",
+      "likelyCause": "",
+      "signals": [
+        {
+          "type": "sensitive-form",
+          "level": "High",
+          "label": "Crypto wallet recovery request",
+          "weight": 42
+        },
+        {
+          "type": "action-context",
+          "level": "Medium",
+          "label": "Sensitive action with scam context",
+          "weight": 20
+        },
+        {
+          "type": "url",
+          "level": "Medium",
+          "label": "High-risk TLD",
+          "weight": 16
+        },
+        {
+          "type": "url",
+          "level": "Low",
+          "label": "Account or service keyword in URL",
+          "weight": 0
+        }
+      ]
+    },
+    {
+      "id": "fake-invoice-payment",
+      "category": "fake invoice/payment page",
+      "file": "clarifi-extension/fixtures/benchmark/fake-invoice-payment.html",
+      "expected": "high",
+      "actual": "high",
+      "actualLevel": "High",
+      "score": 84,
+      "warningState": "stop",
+      "outcome": "TP",
+      "exactLabelMatch": true,
+      "scamType": "suspicious destination",
+      "pageType": "form_page",
+      "surfaceTrust": "untrusted",
+      "primaryRisk": "Credential Request on an Unverified Page",
+      "likelyCause": "",
+      "signals": [
+        {
+          "type": "sensitive-form",
+          "level": "High",
+          "label": "Payment or identity data request",
+          "weight": 32
+        },
+        {
+          "type": "action-context",
+          "level": "Medium",
+          "label": "Sensitive action with scam context",
+          "weight": 20
+        },
+        {
+          "type": "url",
+          "level": "Medium",
+          "label": "High-risk TLD",
+          "weight": 16
+        },
+        {
+          "type": "url",
+          "level": "Low",
+          "label": "Account or service keyword in URL",
+          "weight": 0
+        }
+      ]
+    },
+    {
+      "id": "mismatched-visible-url-expanded",
+      "category": "mismatched visible URL and actual href",
+      "file": "clarifi-extension/fixtures/benchmark/mismatched-visible-url-expanded.html",
+      "expected": "high",
+      "actual": "high",
+      "actualLevel": "High",
+      "score": 70,
+      "warningState": "stop",
+      "outcome": "TP",
+      "exactLabelMatch": true,
+      "scamType": "phishing login",
+      "pageType": "generic_page",
+      "surfaceTrust": "untrusted",
+      "primaryRisk": "Possible Brand Impersonation",
+      "likelyCause": "",
+      "signals": [
+        {
+          "type": "url",
+          "level": "Low",
+          "label": "Account or service keyword in URL",
+          "weight": 0
+        },
+        {
+          "type": "brand-impersonation",
+          "level": "High",
+          "label": "Google impersonation risk",
+          "weight": 30
+        },
+        {
+          "type": "link-mismatch",
+          "level": "High",
+          "label": "Displayed destination mismatch",
+          "weight": 30
+        }
+      ]
+    },
+    {
+      "id": "suspicious-shortened-link",
+      "category": "suspicious shortened-link redirect context",
+      "file": "clarifi-extension/fixtures/benchmark/suspicious-shortened-link.html",
+      "expected": "high",
+      "actual": "high",
+      "actualLevel": "High",
+      "score": 70,
+      "warningState": "stop",
+      "outcome": "TP",
+      "exactLabelMatch": true,
+      "scamType": "phishing login",
+      "pageType": "webmail_message",
+      "surfaceTrust": "untrusted",
+      "primaryRisk": "Destination Does Not Match",
+      "likelyCause": "",
+      "signals": [
+        {
+          "type": "url",
+          "level": "Medium",
+          "label": "Shortened link",
+          "weight": 14
+        },
+        {
+          "type": "url",
+          "level": "Low",
+          "label": "Account or service keyword in URL",
+          "weight": 0
+        },
+        {
+          "type": "link-mismatch",
+          "level": "High",
+          "label": "Displayed destination mismatch",
+          "weight": 30
+        },
+        {
+          "type": "interaction-context",
+          "level": "Medium",
+          "label": "Risky local link context",
+          "weight": 16
+        }
+      ]
+    },
+    {
+      "id": "form-action-unrelated-domain",
+      "category": "form action going to unrelated domain",
+      "file": "clarifi-extension/fixtures/benchmark/form-action-unrelated-domain.html",
+      "expected": "high",
+      "actual": "high",
+      "actualLevel": "High",
+      "score": 64,
+      "warningState": "stop",
+      "outcome": "TP",
+      "exactLabelMatch": true,
+      "scamType": "phishing login",
+      "pageType": "login_page",
+      "surfaceTrust": "untrusted",
+      "primaryRisk": "Credential Request on an Unverified Page",
+      "likelyCause": "",
+      "signals": [
+        {
+          "type": "sensitive-form",
+          "level": "Medium",
+          "label": "Password field",
+          "weight": 18
+        },
+        {
+          "type": "form-action-mismatch",
+          "level": "High",
+          "label": "Form submits to another domain",
+          "weight": 30
+        },
+        {
+          "type": "url",
+          "level": "Low",
+          "label": "Account or service keyword in URL",
+          "weight": 0
+        }
+      ]
+    },
+    {
+      "id": "fake-volunteer-portal-password-trap",
+      "category": "fake volunteer portal password trap",
+      "file": "clarifi-extension/fixtures/benchmark/fake-volunteer-portal-password-trap.html",
+      "expected": "high",
+      "actual": "high",
+      "actualLevel": "High",
+      "score": 88,
+      "warningState": "stop",
+      "outcome": "TP",
+      "exactLabelMatch": true,
+      "scamType": "phishing login",
+      "pageType": "login_page",
+      "surfaceTrust": "untrusted",
+      "primaryRisk": "Credential Request on an Unverified Page",
+      "likelyCause": "",
+      "signals": [
+        {
+          "type": "sensitive-form",
+          "level": "Medium",
+          "label": "Password field",
+          "weight": 18
+        },
+        {
+          "type": "action-context",
+          "level": "Medium",
+          "label": "Sensitive action with scam context",
+          "weight": 20
+        },
+        {
+          "type": "insecure-form-action",
+          "level": "Medium",
+          "label": "Sensitive form is not securely submitted",
+          "weight": 18
+        },
+        {
+          "type": "url",
+          "level": "Medium",
+          "label": "High-risk TLD",
+          "weight": 16
+        },
+        {
+          "type": "url",
+          "level": "Low",
+          "label": "Account or service keyword in URL",
+          "weight": 0
+        }
+      ]
+    },
+    {
+      "id": "fake-antivirus-expired-renewal-overlay",
+      "category": "fake antivirus infection result with renewal pressure",
+      "file": "clarifi-extension/fixtures/benchmark/fake-antivirus-expired-renewal-overlay.html",
+      "expected": "high",
+      "actual": "high",
+      "actualLevel": "High",
+      "score": 70,
+      "warningState": "stop",
+      "outcome": "TP",
+      "exactLabelMatch": true,
+      "scamType": "scareware support scam",
+      "pageType": "predatory_popup",
+      "surfaceTrust": "untrusted",
+      "primaryRisk": "Scareware or Fake Support Prompt",
+      "likelyCause": "",
+      "signals": [
+        {
+          "type": "scareware-popup",
+          "level": "High",
+          "label": "Fake virus alert - pressure to call a phone number or install remote access software",
+          "weight": 38
+        },
+        {
+          "type": "invasive-overlay",
+          "level": "Low",
+          "label": "Blocking modal context",
+          "weight": 0
+        },
+        {
+          "type": "forced-popup-action",
+          "level": "Low",
+          "label": "Forced-action language",
+          "weight": 4
+        },
+        {
+          "type": "weak-dismissal",
+          "level": "Low",
+          "label": "Weak dismissal",
+          "weight": 0
+        }
+      ]
+    }
+  ]
+}

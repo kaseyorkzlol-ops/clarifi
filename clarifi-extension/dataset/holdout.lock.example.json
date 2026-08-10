@@ -1,0 +1,10 @@
+{
+  "schemaVersion": 1,
+  "split": "holdout",
+  "manifestSha256": "replace-with-lowercase-sha256",
+  "recordCount": 0,
+  "frozenAt": "YYYY-MM-DD",
+  "curator": "independent-reviewer",
+  "notes": "Commit a copy as holdout.lock.json; keep manifest, fixtures, and key material outside the repository."
+}
+

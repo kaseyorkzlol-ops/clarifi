@@ -4364,14 +4364,6 @@
       "falsePositiveRisk": "low"
     },
     {
-      "host": "conobse_prologe.godaddysites.com",
-      "source": "phishtank",
-      "reason": "phishing:coinbase",
-      "confidence": "verified",
-      "scope": "exact-host",
-      "falsePositiveRisk": "low"
-    },
-    {
       "host": "bafybeihvkzi5r4y2shx45ofqgtxhw3vbsuzsrjolhcighvhhawb5eii7yu.ipfs.inbrowser.link",
       "source": "phishtank",
       "reason": "phishing:other",
@@ -20476,14 +20468,6 @@
       "falsePositiveRisk": "low"
     },
     {
-      "host": "coinbase_x_login.godaddysites.com",
-      "source": "phishtank",
-      "reason": "phishing:coinbase",
-      "confidence": "verified",
-      "scope": "exact-host",
-      "falsePositiveRisk": "low"
-    },
-    {
       "host": "netcoins-login-sso-ca-x.webflow.io",
       "source": "phishtank",
       "reason": "phishing:other",
@@ -26060,14 +26044,6 @@
       "falsePositiveRisk": "low"
     },
     {
-      "host": "coinbase_prologin_log.godaddysites.com",
-      "source": "phishtank",
-      "reason": "phishing:coinbase",
-      "confidence": "verified",
-      "scope": "exact-host",
-      "falsePositiveRisk": "low"
-    },
-    {
       "host": "transfer-bep-20.netlify.app",
       "source": "phishtank",
       "reason": "phishing:other",
@@ -26087,22 +26063,6 @@
       "host": "bscverification.netlify.app",
       "source": "phishtank",
       "reason": "phishing:other",
-      "confidence": "verified",
-      "scope": "exact-host",
-      "falsePositiveRisk": "low"
-    },
-    {
-      "host": "coinbase_v_login.godaddysites.com",
-      "source": "phishtank",
-      "reason": "phishing:coinbase",
-      "confidence": "verified",
-      "scope": "exact-host",
-      "falsePositiveRisk": "low"
-    },
-    {
-      "host": "cuuibase_prou_logi.godaddysites.com",
-      "source": "phishtank",
-      "reason": "phishing:coinbase",
       "confidence": "verified",
       "scope": "exact-host",
       "falsePositiveRisk": "low"
@@ -36964,14 +36924,6 @@
       "falsePositiveRisk": "low"
     },
     {
-      "host": "coinbase_y_login.godaddysites.com",
-      "source": "phishtank",
-      "reason": "phishing:coinbase",
-      "confidence": "verified",
-      "scope": "exact-host",
-      "falsePositiveRisk": "low"
-    },
-    {
       "host": "allegrolokalnie.62352.sbs",
       "source": "phishtank",
       "reason": "phishing:allegro",
@@ -40263,14 +40215,6 @@
       "host": "uanl-mx.weebly.com",
       "source": "phishtank",
       "reason": "phishing:other",
-      "confidence": "verified",
-      "scope": "exact-host",
-      "falsePositiveRisk": "low"
-    },
-    {
-      "host": "coin_baasee_prologion.godaddysites.com",
-      "source": "phishtank",
-      "reason": "phishing:coinbase",
       "confidence": "verified",
       "scope": "exact-host",
       "falsePositiveRisk": "low"
@@ -142940,14 +142884,6 @@
       "falsePositiveRisk": "low"
     },
     {
-      "host": "kucoin_-login.godaddysites.com",
-      "source": "phishtank",
-      "reason": "phishing:other",
-      "confidence": "verified",
-      "scope": "exact-host",
-      "falsePositiveRisk": "low"
-    },
-    {
       "host": "o-ne--h-u2025.ellectrical.com",
       "source": "phishtank",
       "reason": "phishing:other",
@@ -144868,14 +144804,6 @@
       "falsePositiveRisk": "low"
     },
     {
-      "host": "site-exouds_webs.teachable.com",
-      "source": "phishtank",
-      "reason": "phishing:other",
-      "confidence": "verified",
-      "scope": "exact-host",
-      "falsePositiveRisk": "low"
-    },
-    {
       "host": "ex-web3-xdous.teachable.com",
       "source": "phishtank",
       "reason": "phishing:other",
@@ -144941,14 +144869,6 @@
     },
     {
       "host": "docs-exou--ds.teachable.com",
-      "source": "phishtank",
-      "reason": "phishing:other",
-      "confidence": "verified",
-      "scope": "exact-host",
-      "falsePositiveRisk": "low"
-    },
-    {
-      "host": "en_us-official.teachable.com",
       "source": "phishtank",
       "reason": "phishing:other",
       "confidence": "verified",
@@ -145149,14 +145069,6 @@
     },
     {
       "host": "lotericacaixabrasil.com",
-      "source": "phishtank",
-      "reason": "phishing:other",
-      "confidence": "verified",
-      "scope": "exact-host",
-      "falsePositiveRisk": "low"
-    },
-    {
-      "host": "oretag-betaling_nu.keepo.bio",
       "source": "phishtank",
       "reason": "phishing:other",
       "confidence": "verified",
@@ -146204,14 +146116,6 @@
       "falsePositiveRisk": "low"
     },
     {
-      "host": "kukoin_logiusaa.godaddysites.com",
-      "source": "phishtank",
-      "reason": "phishing:other",
-      "confidence": "verified",
-      "scope": "exact-host",
-      "falsePositiveRisk": "low"
-    },
-    {
       "host": "bafybeibo3x27dd76qehaoawu4rvkulfxpzvkejuez6beq4ophpqcjjeeau.ipfs.dweb.link",
       "source": "phishtank",
       "reason": "phishing:other",
@@ -146485,22 +146389,6 @@
     },
     {
       "host": "site-448oiyci8.godaddysites.com",
-      "source": "phishtank",
-      "reason": "phishing:other",
-      "confidence": "verified",
-      "scope": "exact-host",
-      "falsePositiveRisk": "low"
-    },
-    {
-      "host": "kucoinlogin_.godaddysites.com",
-      "source": "phishtank",
-      "reason": "phishing:other",
-      "confidence": "verified",
-      "scope": "exact-host",
-      "falsePositiveRisk": "low"
-    },
-    {
-      "host": "kuconi_exchang.godaddysites.com",
       "source": "phishtank",
       "reason": "phishing:other",
       "confidence": "verified",
@@ -153844,14 +153732,6 @@
       "falsePositiveRisk": "low"
     },
     {
-      "host": "uphold_logp_us.godaddysites.com",
-      "source": "phishtank",
-      "reason": "phishing:other",
-      "confidence": "verified",
-      "scope": "exact-host",
-      "falsePositiveRisk": "low"
-    },
-    {
       "host": "2fjdku.share-eu1.hsforms.com",
       "source": "phishtank",
       "reason": "phishing:other",
@@ -153868,22 +153748,6 @@
       "falsePositiveRisk": "low"
     },
     {
-      "host": "kucoin_se-login-po.godaddysites.com",
-      "source": "phishtank",
-      "reason": "phishing:other",
-      "confidence": "verified",
-      "scope": "exact-host",
-      "falsePositiveRisk": "low"
-    },
-    {
-      "host": "us-mettaa-mask_loggin.godaddysites.com",
-      "source": "phishtank",
-      "reason": "phishing:other",
-      "confidence": "verified",
-      "scope": "exact-host",
-      "falsePositiveRisk": "low"
-    },
-    {
       "host": "btcom.fibery.io",
       "source": "phishtank",
       "reason": "phishing:other",
@@ -153893,14 +153757,6 @@
     },
     {
       "host": "btinternet1.durablesites.com",
-      "source": "phishtank",
-      "reason": "phishing:other",
-      "confidence": "verified",
-      "scope": "exact-host",
-      "falsePositiveRisk": "low"
-    },
-    {
-      "host": "_wildcard_.apportconsultoria.com.br",
       "source": "phishtank",
       "reason": "phishing:other",
       "confidence": "verified",
@@ -154261,14 +154117,6 @@
     },
     {
       "host": "1.gravatar.com",
-      "source": "phishtank",
-      "reason": "phishing:other",
-      "confidence": "verified",
-      "scope": "exact-host",
-      "falsePositiveRisk": "low"
-    },
-    {
-      "host": "bridge_trezo-cdn.teachable.com",
       "source": "phishtank",
       "reason": "phishing:other",
       "confidence": "verified",
@@ -170181,14 +170029,6 @@
     },
     {
       "host": "sp442542.sitebeat.crazydomains.com",
-      "source": "phishtank",
-      "reason": "phishing:other",
-      "confidence": "verified",
-      "scope": "exact-host",
-      "falsePositiveRisk": "low"
-    },
-    {
-      "host": "mailer_b.godaddysites.com",
       "source": "phishtank",
       "reason": "phishing:other",
       "confidence": "verified",
@@ -188348,14 +188188,6 @@
       "falsePositiveRisk": "low"
     },
     {
-      "host": "inventory_management_186.jetadmin.io",
-      "source": "phishtank",
-      "reason": "phishing:microsoft",
-      "confidence": "verified",
-      "scope": "exact-host",
-      "falsePositiveRisk": "low"
-    },
-    {
       "host": "cli.re",
       "source": "phishtank",
       "reason": "phishing:other",
@@ -192757,14 +192589,6 @@
     },
     {
       "host": "gopesine-teraxionat-gitlab-io-11168d.gitlab.io",
-      "source": "phishtank",
-      "reason": "phishing:other",
-      "confidence": "verified",
-      "scope": "exact-host",
-      "falsePositiveRisk": "low"
-    },
-    {
-      "host": "info_bespokepackaging_biz-dot-mm-event4.appspot.com",
       "source": "phishtank",
       "reason": "phishing:other",
       "confidence": "verified",
@@ -209868,14 +209692,6 @@
       "falsePositiveRisk": "low"
     },
     {
-      "host": "103-219-58-100_s-23-215-0-13_ts-1718634508-clienttons-s.akamaihd.net",
-      "source": "phishtank",
-      "reason": "phishing:internal-revenue-service",
-      "confidence": "verified",
-      "scope": "exact-host",
-      "falsePositiveRisk": "low"
-    },
-    {
       "host": "googletagmanager.com",
       "source": "phishtank",
       "reason": "phishing:internal-revenue-service",
@@ -212220,7 +212036,7 @@
       "falsePositiveRisk": "low"
     },
     {
-      "host": "verify-att.app.",
+      "host": "verify-att.app",
       "source": "phishtank",
       "reason": "phishing:other",
       "confidence": "verified",
@@ -225205,14 +225021,6 @@
     },
     {
       "host": "ggdfdghgsfsf.wixsite.com",
-      "source": "phishtank",
-      "reason": "phishing:other",
-      "confidence": "verified",
-      "scope": "exact-host",
-      "falsePositiveRisk": "low"
-    },
-    {
-      "host": "bonheur_sources.godaddysites.com",
       "source": "phishtank",
       "reason": "phishing:other",
       "confidence": "verified",
@@ -249148,14 +248956,6 @@
       "falsePositiveRisk": "low"
     },
     {
-      "host": "reduce-repair-.start.page",
-      "source": "phishtank",
-      "reason": "phishing:facebook",
-      "confidence": "verified",
-      "scope": "exact-host",
-      "falsePositiveRisk": "low"
-    },
-    {
       "host": "actvebnpapp.web.app",
       "source": "phishtank",
       "reason": "phishing:other",
@@ -255397,14 +255197,6 @@
     },
     {
       "host": "salonandspaindia.com",
-      "source": "phishtank",
-      "reason": "phishing:other",
-      "confidence": "verified",
-      "scope": "exact-host",
-      "falsePositiveRisk": "low"
-    },
-    {
-      "host": "ffnnbb_js_loader.rukkibospa5287.workers.dev",
       "source": "phishtank",
       "reason": "phishing:other",
       "confidence": "verified",

@@ -1,7 +1,9 @@
 // ClariFi background.js - MV3 service worker
 // Owns page results, external lookups, optional AI analysis, and popup requests.
 
-importScripts("vendor/tldts.min.js", "scoring.js", "blocklist-policy.js");
+importScripts("vendor/tldts.min.js", "feature-flags.js", "warning-model.js", "scoring.js", "blocklist-policy.js");
+
+const WARNING_RECORD_SCHEMA_VERSION = 1;
 
 const tabResults = new Map();
 const tabScanGenerations = new Map();
@@ -14,6 +16,13 @@ const PERSONAL_BLOCKLIST_TTL_MS = 5 * 60 * 1000;
 const DOMAIN_REPUTATION_TTL_MS = 24 * 60 * 60 * 1000;
 const DOMAIN_REPUTATION_NOT_CONFIGURED_TTL_MS = 5 * 60 * 1000;
 const FRAME_RISK_DEDUP_MS = 500;
+const ACTIVITY_STORAGE_KEY = "clarifiProtectionActivity";
+const ANALYTICS_ENABLED_KEY = "clarifiAnalyticsEnabled";
+const LAST_PROTECTION_PING_KEY = "clarifiLastProtectionPingDay";
+const DEFAULT_TELEMETRY_ENDPOINT = "https://clarifihq.com/api/telemetry/events";
+const ACTIVITY_RETENTION_DAYS = 14;
+const tabActivityState = new Map();
+let protectionActivityWriteQueue = Promise.resolve();
 
 const CONFIG_KEYS = {
   safeBrowsingKey: "clarifiSafeBrowsingKey",
@@ -29,6 +38,10 @@ const SENSITIVE_MESSAGE_TYPES = new Set([
   "GET_CONFIG",
   "GET_RESULT",
   "GET_AUDIT_LOG",
+  "GET_ACTIVITY",
+  "GET_ANALYTICS_PREFERENCE",
+  "SAVE_ANALYTICS_PREFERENCE",
+  "TRACK_TELEMETRY",
   "ADD_BLOCKED_SITE",
   "REMOVE_BLOCKED_SITE",
   "RUN_AI_SCAN",
@@ -87,6 +100,7 @@ function compactEvidence(resultOrEvent) {
 }
 
 async function syncEvent(event) {
+  if (!ClariFiFeatures.isEnabled("remoteTelemetry")) return { ok: false, skipped: "disabled_by_feature_policy" };
   const config = await getStorage([CONFIG_KEYS.backendUrl, CONFIG_KEYS.userToken, CONFIG_KEYS.allowDevEndpoints]);
   const backendUrl = normalizeServiceEndpoint(config[CONFIG_KEYS.backendUrl], { allowDev: Boolean(config[CONFIG_KEYS.allowDevEndpoints]) });
   const token = config[CONFIG_KEYS.userToken];
@@ -171,6 +185,110 @@ function setStorage(values) {
   return new Promise((resolve) => chrome.storage.local.set(values, resolve));
 }
 
+const PRIVACY_SAFE_EVENT_TYPES = new Set([
+  "protection_active",
+  "popup_opened",
+  "manual_rescan",
+  "warning_action",
+  "warning_feedback",
+  "setting_changed",
+]);
+
+function cleanTelemetryValue(value, maxLength = 80) {
+  return String(value ?? "").trim().slice(0, maxLength);
+}
+
+async function sendPrivacySafeTelemetry(eventType, params = {}) {
+  if (!ClariFiFeatures.isEnabled("privacySafeAnalytics")) return { ok: false, skipped: "disabled_by_feature_policy" };
+  if (!PRIVACY_SAFE_EVENT_TYPES.has(eventType)) return { ok: false, skipped: "event_not_allowed" };
+  const config = await getStorage([ANALYTICS_ENABLED_KEY, CONFIG_KEYS.backendUrl, CONFIG_KEYS.allowDevEndpoints]);
+  if (config[ANALYTICS_ENABLED_KEY] !== true) return { ok: false, skipped: "consent_required" };
+  const allowDev = Boolean(config[CONFIG_KEYS.allowDevEndpoints]);
+  const backendUrl = normalizeServiceEndpoint(config[CONFIG_KEYS.backendUrl], { allowDev });
+  const endpoint = backendUrl ? `${backendUrl}/api/telemetry/events` : DEFAULT_TELEMETRY_ENDPOINT;
+  const allowedParams = {};
+  for (const [key, value] of Object.entries(params)) {
+    if (!["action", "level", "risk_bucket", "setting", "value", "source"].includes(key)) continue;
+    allowedParams[key] = cleanTelemetryValue(value);
+  }
+  const response = await fetch(endpoint, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      clientId: await getClientId(),
+      eventType,
+      extensionVersion: chrome.runtime.getManifest().version,
+      params: allowedParams,
+    }),
+  });
+  if (!response.ok) throw new Error(`Telemetry failed: ${response.status}`);
+  return response.json();
+}
+
+function activityDay(timestamp = Date.now()) {
+  return new Date(timestamp).toISOString().slice(0, 10);
+}
+
+function pruneActivity(days, now = Date.now()) {
+  const cutoff = activityDay(now - ((ACTIVITY_RETENTION_DAYS - 1) * 86400000));
+  return (Array.isArray(days) ? days : [])
+    .filter((entry) => entry && typeof entry.day === "string" && entry.day >= cutoff)
+    .map((entry) => ({
+      day: entry.day,
+      pagesChecked: Math.max(0, Number(entry.pagesChecked) || 0),
+      cautionResults: Math.max(0, Number(entry.cautionResults) || 0),
+      stopResults: Math.max(0, Number(entry.stopResults) || 0),
+    }))
+    .sort((a, b) => a.day.localeCompare(b.day));
+}
+
+async function recordProtectionActivity(tabId, result) {
+  const previous = tabActivityState.get(tabId) || { pageCounted: false, highestRisk: 0 };
+  const state = result.warning?.state || ClariFiWarnings.stateFor(result);
+  const riskRank = state === "stop" ? 2 : state === "caution" ? 1 : 0;
+  const countPage = !previous.pageCounted;
+  const countCaution = riskRank >= 1 && previous.highestRisk < 1;
+  const countStop = riskRank >= 2 && previous.highestRisk < 2;
+  if (!countPage && !countCaution && !countStop) return;
+
+  tabActivityState.set(tabId, { pageCounted: true, highestRisk: Math.max(previous.highestRisk, riskRank) });
+  const updateStoredActivity = async () => {
+    const stored = await getStorage([ACTIVITY_STORAGE_KEY]);
+    const days = pruneActivity(stored[ACTIVITY_STORAGE_KEY]);
+    const today = activityDay();
+    let entry = days.find((item) => item.day === today);
+    if (!entry) {
+      entry = { day: today, pagesChecked: 0, cautionResults: 0, stopResults: 0 };
+      days.push(entry);
+    }
+    if (countPage) entry.pagesChecked += 1;
+    if (countCaution) entry.cautionResults += 1;
+    if (countStop) entry.stopResults += 1;
+    await setStorage({ [ACTIVITY_STORAGE_KEY]: days });
+    const telemetryState = await getStorage([LAST_PROTECTION_PING_KEY]);
+    if (telemetryState[LAST_PROTECTION_PING_KEY] !== today) {
+      const riskBucket = riskRank >= 2 ? "stop" : riskRank === 1 ? "caution" : "low";
+      sendPrivacySafeTelemetry("protection_active", { risk_bucket: riskBucket })
+        .then((response) => response?.ok && setStorage({ [LAST_PROTECTION_PING_KEY]: today }))
+        .catch(() => {});
+    }
+  };
+  protectionActivityWriteQueue = protectionActivityWriteQueue.then(updateStoredActivity, updateStoredActivity);
+  await protectionActivityWriteQueue;
+}
+
+async function getProtectionActivity() {
+  const stored = await getStorage([ACTIVITY_STORAGE_KEY]);
+  const sevenDayCutoff = activityDay(Date.now() - (6 * 86400000));
+  const days = pruneActivity(stored[ACTIVITY_STORAGE_KEY]).filter((entry) => entry.day >= sevenDayCutoff);
+  return days.reduce((summary, entry) => {
+    summary.pagesChecked += entry.pagesChecked;
+    summary.cautionResults += entry.cautionResults;
+    summary.stopResults += entry.stopResults;
+    return summary;
+  }, { pagesChecked: 0, cautionResults: 0, stopResults: 0, days });
+}
+
 async function loadKnownBadDomains() {
   if (knownBadDomainsCache) return knownBadDomainsCache;
   try {
@@ -179,14 +297,19 @@ async function loadKnownBadDomains() {
     if (!response.ok) throw new Error(`HTTP ${response.status} loading ${extensionResourceUrl}`);
     const data = await response.json();
     knownBadDomainsCache = {
-      ...data,
+      generatedAt: data.generatedAt || "",
+      formatVersion: Number(data.formatVersion || 1),
       compiled: ClariFiBlocklist.compileBlocklist(data),
     };
   } catch (error) {
     if (chrome.runtime.getManifest().update_url === undefined) {
       console.warn("[ClariFi] Failed to load bundled blocklist", error);
     }
-    return { domains: [] };
+    return {
+      generatedAt: "",
+      formatVersion: 1,
+      compiled: ClariFiBlocklist.compileBlocklist({}),
+    };
   }
   return knownBadDomainsCache;
 }
@@ -509,7 +632,7 @@ function mergeResult(domData, externalSignals = []) {
     pageType: domData.pageType,
     title: domData.title || "",
   });
-  return {
+  const result = {
     ...domData,
     score: scored.score,
     level: scored.level,
@@ -529,13 +652,37 @@ function mergeResult(domData, externalSignals = []) {
     ),
     scannedAt: Date.now(),
   };
+  result.warning = ClariFiFeatures.isEnabled("calmIntervention")
+    ? ClariFiWarnings.normalize(result)
+    : null;
+  return result;
 }
 
 function updateBadge(tabId, result) {
-  const color = result.level === "High" ? "#d93025" : result.level === "Medium" ? "#e37400" : "#188038";
-  const text = result.level === "High" ? "!" : result.level === "Medium" ? "~" : "";
+  const state = result.warning?.state || ClariFiWarnings.stateFor(result);
+  const color = state === "stop" ? "#b63c45" : state === "caution" ? "#b66a16" : "#287a57";
+  const text = state === "stop" ? "!" : state === "caution" ? "~" : "";
   chrome.action.setBadgeBackgroundColor({ color, tabId });
   chrome.action.setBadgeText({ text, tabId });
+}
+
+async function migrateWarningStorage() {
+  const data = await getStorage(["clarifiWarningRecordSchema", "clarifiWarningHistory"]);
+  if (data.clarifiWarningRecordSchema === WARNING_RECORD_SCHEMA_VERSION) return;
+  const history = Array.isArray(data.clarifiWarningHistory)
+    ? data.clarifiWarningHistory
+        .map((record) => {
+          try {
+            const warning = record?.warning?.version === 1 ? record.warning : ClariFiWarnings.normalize(record || {});
+            return { version: WARNING_RECORD_SCHEMA_VERSION, warning, at: Number(record?.at || Date.now()) };
+          } catch (_) {
+            return null;
+          }
+        })
+        .filter(Boolean)
+        .slice(0, 100)
+    : [];
+  await setStorage({ clarifiWarningRecordSchema: WARNING_RECORD_SCHEMA_VERSION, clarifiWarningHistory: history });
 }
 
 async function storeScanResult(tabId, domData) {
@@ -553,6 +700,7 @@ async function storeScanResult(tabId, domData) {
   fullResult.externalStatus = "complete";
   await setStoredTabResult(tabId, fullResult);
   updateBadge(tabId, fullResult);
+  recordProtectionActivity(tabId, fullResult).catch(() => {});
   if (fullResult.score >= 25 || fullResult.level === "High" || fullResult.pageType === "permission_trap") {
     syncEvent({ eventType: "scan", warningType: fullResult.flags?.[0]?.type || fullResult.textSignals?.[0]?.type || fullResult.urlSignals?.[0]?.type || "", ...fullResult }).catch((error) => {
       if (chrome.runtime.getManifest().update_url === undefined) console.warn("[ClariFi] Supabase scan sync failed", error);
@@ -563,6 +711,7 @@ async function storeScanResult(tabId, domData) {
 }
 
 async function runAiAnalysis(tabId) {
+  if (!ClariFiFeatures.isEnabled("connectedAi")) return { ok: false, error: "Connected AI is disabled in this release." };
   const result = await getStoredTabResult(tabId);
   if (!result) return { ok: false, error: "No scan result yet." };
   if (result.score < 25) return { ok: false, error: "AI explanation is only available after ClariFi finds a Medium or High interaction risk." };
@@ -708,6 +857,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
 
   if (msg.type === "LOG_OVERRIDE") {
     appendAuditEvent({ kind: "override", url: msg.url, score: msg.score, level: msg.level, scamType: msg.scamType });
+    sendPrivacySafeTelemetry("warning_action", { action: "proceed", level: msg.level }).catch(() => {});
     sendResponse({ ok: true });
     return true;
   }
@@ -729,6 +879,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
         combination: msg.combination,
         signals: msg.signals,
       }).catch(() => {});
+      sendPrivacySafeTelemetry("warning_feedback", { action: msg.verdict, level: msg.level }).catch(() => {});
       sendResponse({ ok: true });
     });
     return true;
@@ -739,6 +890,29 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
       auditLog: data.clarifiAuditLog || [],
       feedback: data.clarifiFeedback || [],
     }));
+    return true;
+  }
+
+  if (msg.type === "GET_ACTIVITY") {
+    getProtectionActivity().then((activity) => sendResponse({ activity }));
+    return true;
+  }
+
+  if (msg.type === "GET_ANALYTICS_PREFERENCE") {
+    getStorage([ANALYTICS_ENABLED_KEY]).then((data) => sendResponse({ enabled: data[ANALYTICS_ENABLED_KEY] === true }));
+    return true;
+  }
+
+  if (msg.type === "SAVE_ANALYTICS_PREFERENCE") {
+    const enabled = msg.enabled === true;
+    setStorage({ [ANALYTICS_ENABLED_KEY]: enabled }).then(() => sendResponse({ ok: true, enabled }));
+    return true;
+  }
+
+  if (msg.type === "TRACK_TELEMETRY") {
+    sendPrivacySafeTelemetry(cleanTelemetryValue(msg.eventType), msg.params || {})
+      .then(sendResponse)
+      .catch(() => sendResponse({ ok: false }));
     return true;
   }
 
@@ -764,7 +938,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
       const aiEndpoint = normalizeServiceEndpoint(incoming[CONFIG_KEYS.aiEndpoint], { allowDev });
       const next = {
         [CONFIG_KEYS.aiEndpoint]: aiEndpoint,
-        [CONFIG_KEYS.aiEnabled]: Boolean(incoming[CONFIG_KEYS.aiEnabled]),
+        [CONFIG_KEYS.aiEnabled]: ClariFiFeatures.isEnabled("connectedAi") && Boolean(incoming[CONFIG_KEYS.aiEnabled]),
         [CONFIG_KEYS.backendUrl]: backendUrl,
         [CONFIG_KEYS.allowDevEndpoints]: allowDev,
         [CONFIG_KEYS.safeBrowsingKey]: incoming[CONFIG_KEYS.safeBrowsingKey] || existing[CONFIG_KEYS.safeBrowsingKey] || "",
@@ -837,6 +1011,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
 
 chrome.tabs.onUpdated.addListener((tabId, changeInfo) => {
   if (changeInfo.status === "loading") {
+    tabActivityState.delete(tabId);
     tabScanGenerations.set(tabId, Date.now() * 1000);
     removeStoredTabResult(tabId);
     chrome.action.setBadgeText({ text: "", tabId });
@@ -844,6 +1019,7 @@ chrome.tabs.onUpdated.addListener((tabId, changeInfo) => {
 });
 
 chrome.tabs.onRemoved.addListener((tabId) => {
+  tabActivityState.delete(tabId);
   tabScanGenerations.delete(tabId);
   [...frameRiskRelayCache.keys()]
     .filter((key) => key.startsWith(`${tabId}:`))
@@ -860,6 +1036,7 @@ function restrictStorageAccess() {
 
 chrome.runtime.onInstalled.addListener((details) => {
   restrictStorageAccess();
+  migrateWarningStorage().catch(() => {});
   syncEvent({ eventType: "install", verdict: details.reason, score: 0, level: "Low" }).catch(() => {});
   if (details.reason === "install") {
     chrome.tabs.create({ url: chrome.runtime.getURL("onboarding.html") });
@@ -868,7 +1045,9 @@ chrome.runtime.onInstalled.addListener((details) => {
 
 chrome.runtime.onStartup.addListener(() => {
   restrictStorageAccess();
+  migrateWarningStorage().catch(() => {});
   syncEvent({ eventType: "session", score: 0, level: "Low" }).catch(() => {});
 });
 
 restrictStorageAccess();
+migrateWarningStorage().catch(() => {});

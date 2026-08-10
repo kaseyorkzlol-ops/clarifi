@@ -59,6 +59,22 @@ body {
   color: var(--high);
 }
 
+.activity-summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 10px 14px 0;
+  padding: 10px 12px;
+  border: 1px solid rgba(79, 195, 247, 0.18);
+  border-radius: 10px;
+  background: rgba(79, 195, 247, 0.06);
+}
+
+.activity-summary > div:first-child { display: grid; gap: 2px; }
+.activity-label, .scan-freshness { color: var(--text3); font-size: 11px; }
+.activity-risk { max-width: 170px; color: var(--text3); font-size: 11px; line-height: 1.35; text-align: right; }
+
 .brand { display: flex; align-items: center; gap: 7px; }
 .brand-name { font-size: 15px; font-weight: 700; letter-spacing: -.01em; color: var(--text); }
 
@@ -153,6 +169,18 @@ body {
 .risk-evidence[hidden] { display: none; }
 .risk-evidence.medium { color: var(--med); }
 .risk-evidence.high { color: var(--high); }
+
+.risk-details {
+  margin-top: 10px;
+  color: var(--text2);
+  font-size: 11px;
+}
+.risk-details summary { cursor: pointer; font-weight: 700; }
+.risk-details div { margin-top: 6px; line-height: 1.45; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { scroll-behavior: auto !important; transition-duration: .01ms !important; animation-duration: .01ms !important; }
+}
 
 .scam-type {
   margin-top: 6px;

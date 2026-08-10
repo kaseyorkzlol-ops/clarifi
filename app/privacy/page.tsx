@@ -23,13 +23,15 @@ const sections = [
     title: "Data ClariFi may process locally",
     body: [
       "To provide the extension's single purpose, ClariFi may inspect visible page text, link destinations, form labels and field types, permission prompts, download-like actions, popup text, tab URL/host information, and bundled threat-list matches in your browser.",
-      "This local processing is used to decide whether to show a warning and to explain the reason for that warning."
+      "This local processing is used to decide whether to show a warning and to explain the reason for that warning.",
+      "The extension may keep daily on-device counts of checked pages and elevated-risk results to show a seven-day protection summary. These counts do not include a browsing-history list."
     ]
   },
   {
     title: "Safety events and optional beta services",
     body: [
       "If connected beta features are enabled, ClariFi may send limited safety-event metadata such as event type, host, page type, risk level, score, warning type, interaction mode, and short evidence labels.",
+      "If you opt in to anonymous usage analytics, ClariFi may send a random installation identifier, extension version, daily protection activity, risk bucket, and interactions with ClariFi controls. These analytics events exclude URLs, hostnames, browsing history, and page contents.",
       "ClariFi may also make optional reputation or account-related requests needed to provide or improve the protection feature. Those requests are not used for advertising."
     ]
   },

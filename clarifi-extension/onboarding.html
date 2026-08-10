@@ -16,7 +16,19 @@
       </div>
     </header>
 
-    <p class="intro">ClariFi is active now. It focuses on risky clicks, forms, downloads, and permission requests rather than scanning every word on every page.</p>
+    <p class="intro">ClariFi is active now. It stays Quiet during ordinary browsing, shows Caution when an action deserves a second look, and uses Stop when strong evidence suggests immediate risk.</p>
+
+    <section class="demo" aria-labelledby="demo-title" data-clarifi-demo="true">
+      <p class="eyebrow">Safe demonstration</p>
+      <h2 id="demo-title">See a ClariFi warning before you need one</h2>
+      <p>This bundled simulation uses ClariFi's real warning language and decision model. It does not visit a website, request a browser permission, or send any data.</p>
+      <div class="demo-controls" role="group" aria-label="Choose demonstration state">
+        <button type="button" data-demo-state="quiet">Ordinary page</button>
+        <button type="button" data-demo-state="caution">Unfamiliar form</button>
+        <button type="button" data-demo-state="stop">Fake CAPTCHA</button>
+      </div>
+      <div id="demo-warning" class="demo-warning" role="status" aria-live="polite" tabindex="-1"></div>
+    </section>
 
     <section aria-label="Protection layers">
       <article>
@@ -40,6 +52,8 @@
     <p class="note"><a href="beta-privacy.html" target="_blank" rel="noopener">Read beta limitations and privacy details</a></p>
     <button id="close-page" type="button">Continue browsing</button>
   </main>
+  <script src="feature-flags.js"></script>
+  <script src="warning-model.js"></script>
   <script src="onboarding.js"></script>
 </body>
 </html>
