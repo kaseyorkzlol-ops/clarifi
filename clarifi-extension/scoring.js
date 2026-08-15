@@ -292,7 +292,13 @@
   const PAYMENT_SIGNAL_PATTERN = /payment|billing|card|fee|refund|wire|zelle|cash app|venmo|crypto|wallet/i;
   const SENSITIVE_SIGNAL_PATTERN = /sensitive|credential|password|security code|ssn|card/i;
   const SENSITIVE_FORM_TEXT_PATTERN = /seed phrase|recovery phrase|wallet/;
-  const OTP_FORM_TEXT_PATTERN = /otp|one[-\s]?time|security code|verification code/;
+  const OTP_FORM_TEXT_PATTERN = /\botp\b|one[-\s]?time[-\s]?(?:passcode|password|pin|code)|verification code|authentication code|security code/i;
+  // A bare "security code" (no other OTP wording) is the standard label for a card's
+  // CVV field. Only treat it as an OTP/2FA signal when it isn't sitting in obvious
+  // card-payment context - otherwise every checkout form with a "Security code" field
+  // (e.g. Common App's SmartPay, most Stripe-style card forms) gets misread as a
+  // one-time-passcode request.
+  const CARD_SECURITY_CODE_CONTEXT_PATTERN = /\bcvv2?\b|\bcvc2?\b|card number|credit card|debit card|expir(?:y|ation)(?: date)?|cardholder|billing (?:address|zip)|payment method|checkout|smartpay/i;
   const PAYMENT_FORM_TEXT_PATTERN = /card|cvv|routing|bank|ssn|social security/;
   const PASSWORD_FORM_TEXT_PATTERN = /password/;
   const FORM_STRONG_SCAM_CONTEXT_PATTERN = /account suspended|verify immediately|unauthorized login|security alert|locked today|avoid (?:account )?(?:lock|suspension)|wallet|seed phrase|recovery phrase/i;
@@ -305,6 +311,23 @@
     payment: ["Payment or identity data request", "The form asks for payment, bank, or identity data.", 32],
     password: ["Password field", "The form asks for a password.", 18],
   };
+
+  // Decides whether the local form text describes an actual one-time-passcode / 2FA
+  // request rather than a card's CVV field. Explicit OTP wording (otp, "one-time
+  // code", "verification code", ...) always counts. A lone "security code" only
+  // counts when it is NOT accompanied by card/checkout context, since that phrase is
+  // the standard CVV label on payment forms and should not, by itself, raise an OTP
+  // flag - see scoreSensitiveAction's sensitive-form and paymentOnlySensitiveRequest logic.
+  function isOtpRequest(text) {
+    const value = String(text || "");
+    if (!OTP_FORM_TEXT_PATTERN.test(value)) return false;
+    const onlySignalIsBareSecurityCode = /security code/i.test(value) &&
+      !/\botp\b|one[-\s]?time[-\s]?(?:passcode|password|pin|code)|verification code|authentication code/i.test(value);
+    if (onlySignalIsBareSecurityCode && CARD_SECURITY_CODE_CONTEXT_PATTERN.test(value)) {
+      return false;
+    }
+    return true;
+  }
 
   const NOTIFICATION_PERMISSION_EVIDENCE = {
     guards: {
@@ -1761,7 +1784,7 @@
     if (SENSITIVE_FORM_TEXT_PATTERN.test(text)) {
       const [label, detail, weight] = SENSITIVE_FORM_TYPE_LABELS.seed;
       signals.push(makeSignal("sensitive-form", "High", weight, label, detail, { category: "sensitive", source: "Sensitive action" }));
-    } else if (OTP_FORM_TEXT_PATTERN.test(text)) {
+    } else if (isOtpRequest(text)) {
       const [label, detail, weight] = SENSITIVE_FORM_TYPE_LABELS.otp;
       signals.push(makeSignal("sensitive-form", "High", weight, label, detail, { category: "sensitive", source: "Sensitive action" }));
     } else if (PAYMENT_FORM_TEXT_PATTERN.test(text)) {
@@ -1784,7 +1807,7 @@
 
     const hasPaymentContext = FORM_PAYMENT_CONTEXT_PATTERN.test(formText || "");
     const hasThreatOrUrgency = FORM_THREAT_OR_URGENCY_PATTERN.test(formText || "");
-    const hasUnusualSensitiveRequest = SENSITIVE_FORM_TEXT_PATTERN.test(text) || OTP_FORM_TEXT_PATTERN.test(text);
+    const hasUnusualSensitiveRequest = SENSITIVE_FORM_TEXT_PATTERN.test(text) || isOtpRequest(text);
     const hasDeceptiveContext = FORM_DECEPTIVE_CONTEXT_PATTERN.test(formText || "");
     const hasSuspiciousUrlSignal = urlSignals.some((signal) =>
       signal.type === "brand-impersonation" ||
@@ -1864,7 +1887,7 @@
     });
     const paymentOnlySensitiveRequest = PAYMENT_FORM_TEXT_PATTERN.test(text) &&
       !SENSITIVE_FORM_TEXT_PATTERN.test(text) &&
-      !OTP_FORM_TEXT_PATTERN.test(text) &&
+      !isOtpRequest(text) &&
       !PASSWORD_FORM_TEXT_PATTERN.test(text);
     const directCredentialThreat = (PASSWORD_FORM_TEXT_PATTERN.test(text) || hasUnusualSensitiveRequest) &&
       scamContext &&
@@ -1882,7 +1905,7 @@
     }
     const passwordOnlySensitiveRequest = PASSWORD_FORM_TEXT_PATTERN.test(text) &&
       !SENSITIVE_FORM_TEXT_PATTERN.test(text) &&
-      !OTP_FORM_TEXT_PATTERN.test(text) &&
+      !isOtpRequest(text) &&
       !PAYMENT_FORM_TEXT_PATTERN.test(text);
     if (passwordOnlySensitiveRequest && !paymentHasAdditionalRisk && !scamContext && !hasExternalKnownBad) {
       scored.score = Math.min(scored.score, 12);

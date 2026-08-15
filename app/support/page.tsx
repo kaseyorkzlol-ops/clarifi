@@ -1,6 +1,10 @@
-export const metadata = {
-  title: "Support | ClariFi",
-  description: "Get help with ClariFi bug reports, false positives, false negatives, privacy questions, and Chrome extension support."
+import type { Metadata } from "next";
+
+// Title suffix comes from the root layout's "%s | ClariFi" template.
+export const metadata: Metadata = {
+  title: "Support",
+  description: "Get help with ClariFi bug reports, false positives, false negatives, privacy questions, and Chrome extension support.",
+  alternates: { canonical: "/support" }
 };
 
 const requestDetails = [

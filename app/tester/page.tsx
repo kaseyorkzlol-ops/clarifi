@@ -1,4 +1,12 @@
 import Image from "next/image";
+import type { Metadata } from "next";
+
+export const metadata: Metadata = {
+  title: "Install the ClariFi Beta",
+  description:
+    "Step-by-step instructions for sideloading the ClariFi Chrome extension beta: download the ZIP, enable Developer mode, and load it unpacked.",
+  alternates: { canonical: "/tester" },
+};
 
 const installSteps = [
   {

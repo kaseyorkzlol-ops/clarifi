@@ -1,6 +1,10 @@
-export const metadata = {
-  title: "Privacy Policy | ClariFi",
-  description: "ClariFi privacy policy for the public beta browser extension."
+import type { Metadata } from "next";
+
+// Title suffix comes from the root layout's "%s | ClariFi" template.
+export const metadata: Metadata = {
+  title: "Privacy Policy",
+  description: "ClariFi privacy policy for the public beta browser extension.",
+  alternates: { canonical: "/privacy" }
 };
 
 const sections = [
@@ -31,7 +35,7 @@ const sections = [
     title: "Safety events and optional beta services",
     body: [
       "If connected beta features are enabled, ClariFi may send limited safety-event metadata such as event type, host, page type, risk level, score, warning type, interaction mode, and short evidence labels.",
-      "If you opt in to anonymous usage analytics, ClariFi may send a random installation identifier, extension version, daily protection activity, risk bucket, and interactions with ClariFi controls. These analytics events exclude URLs, hostnames, browsing history, and page contents.",
+      "By default, ClariFi shares anonymous usage analytics: a random installation identifier, extension version, daily protection activity (page-check counts and a risk-level bucket), and interactions with ClariFi controls. These analytics events exclude URLs, hostnames, browsing history, and page contents. You can turn this off at any time from the extension popup's Settings.",
       "ClariFi may also make optional reputation or account-related requests needed to provide or improve the protection feature. Those requests are not used for advertising."
     ]
   },

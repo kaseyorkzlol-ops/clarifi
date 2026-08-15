@@ -1,3 +1,7 @@
+-- Baseline schema, already applied to the live Supabase project. Restored here from
+-- a build snapshot after this file went missing from the working tree - it documents
+-- what's already live, it does not need to be re-run. New objects go in
+-- supabase/migrations/ instead, so each one records what shipped when.
 create table if not exists public.profiles (
   email text primary key,
   id uuid unique references auth.users(id) on delete set null,
