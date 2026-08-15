@@ -4,6 +4,20 @@ out
 dist
 .env*.local
 *.log
-clarifi-extension.zip
 
 .vercel
+*.tsbuildinfo
+
+# Local-only scratch/build artifacts - never meant to be part of this repo.
+/.codex/
+/.codex-publish-v0_1_44/
+/builds/
+/tmp/
+# Local planning/scratch docs, never tracked in any branch and out of scope for
+# this PR - not excluded permanently, just not swept into this commit.
+/clarifi_mvp_execution_plan.md
+/clarifi_prd.html
+/detection-eval-development.json
+# Leftover after un-nesting the site back to repo root (2026-08-15): only a stale
+# extension mirror, a duplicate zip, and scratch JSON remain here - all dead weight.
+/clarifi-site/

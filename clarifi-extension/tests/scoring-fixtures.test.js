@@ -514,6 +514,17 @@ assert.ok(!trustedVpnProductPage.signals.some((signal) => signal.type === "force
     fieldTypes: ["card number", "cvv"],
     pageType: "checkout_payment",
   },
+  {
+    // Regression: Common App's SmartPay checkout (and most Stripe-style card
+    // forms) label the CVV field "Security code". That phrase alone must not
+    // be read as a one-time-passcode request - see isOtpRequest in scoring.js.
+    name: "Common App SmartPay checkout with CVV labeled 'Security code'",
+    currentUrl: "https://www.commonapp.org/apply/payment",
+    formActionUrl: "https://www.commonapp.org/apply/payment/submit",
+    formText: "How would you like to pay? Payment amount $55. New credit or debit card. Card number. Expiration date. Zip/Postal code. Security code. SmartPay agreement.",
+    fieldTypes: ["card number", "expiration date", "zip/postal code", "security code"],
+    pageType: "checkout_payment",
+  },
 ].forEach((fixture) => {
   const result = scoring.scoreSensitiveAction(fixture);
   assert.equal(result.level, "Low", `${fixture.name} expected Low, got ${result.level} (${result.score})`);
@@ -522,6 +533,19 @@ assert.ok(!trustedVpnProductPage.signals.some((signal) => signal.type === "force
   assert.notEqual(result.primaryRisk?.title, "Credential Request on an Unverified Page", `${fixture.name} should not carry stale credential primary risk`);
   assert.notEqual(result.primaryRisk?.title, "Payment Pressure or Sensitive Data Request", `${fixture.name} should not carry stale payment-pressure primary risk`);
 });
+
+// Regression guard for the inverse case: real OTP-relay phishing (attacker asks the
+// victim to hand over a passcode texted to their phone) must still score High even
+// though the CVV carve-out above now suppresses bare "security code" in card context.
+const otpPhishingRequest = scoring.scoreSensitiveAction({
+  currentUrl: "https://account-verify-now.example",
+  formActionUrl: "https://account-verify-now.example/submit",
+  formText: "Account suspended. Verify immediately: enter the one-time security code sent to your phone to restore access.",
+  fieldTypes: ["one-time code"],
+  pageType: "form_page",
+});
+assert.equal(otpPhishingRequest.level, "High", `OTP-relay phishing expected High, got ${otpPhishingRequest.level} (${otpPhishingRequest.score})`);
+assert.equal(scoring.shouldShowUserWarning(otpPhishingRequest), true, "OTP-relay phishing should still warn");
 
 const trustedLowWithOldHighSignals = scoring.scoreSignals([
   scoring.makeSignal("sensitive-form", "High", 30, "Sensitive field with scam context", "The page asks for a card number.", { category: "sensitive", source: "Test" }),

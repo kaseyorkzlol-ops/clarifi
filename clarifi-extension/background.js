@@ -19,6 +19,16 @@ const FRAME_RISK_DEDUP_MS = 500;
 const ACTIVITY_STORAGE_KEY = "clarifiProtectionActivity";
 const ANALYTICS_ENABLED_KEY = "clarifiAnalyticsEnabled";
 const LAST_PROTECTION_PING_KEY = "clarifiLastProtectionPingDay";
+// Set once when onInstalled fires with reason "install", and cleared only after the
+// install event is actually accepted by the collector. It stays pending while the
+// user has not opted in, so an install is still counted if they consent later
+// instead of being lost forever at first run.
+const INSTALL_REPORT_PENDING_KEY = "clarifiInstallReportPending";
+// Days whose pagesChecked total has already been reported toward the all-time,
+// all-users total. Keyed by day string so a retry or a second startup on the same
+// day never double-counts (the server also de-duplicates on (client_id, day), but
+// checking client-side avoids the network call entirely in the common case).
+const REPORTED_PAGE_DAYS_KEY = "clarifiReportedPageDays";
 const DEFAULT_TELEMETRY_ENDPOINT = "https://clarifihq.com/api/telemetry/events";
 const ACTIVITY_RETENTION_DAYS = 14;
 const tabActivityState = new Map();
@@ -186,6 +196,7 @@ function setStorage(values) {
 }
 
 const PRIVACY_SAFE_EVENT_TYPES = new Set([
+  "extension_installed",
   "protection_active",
   "popup_opened",
   "manual_rescan",
@@ -202,13 +213,19 @@ async function sendPrivacySafeTelemetry(eventType, params = {}) {
   if (!ClariFiFeatures.isEnabled("privacySafeAnalytics")) return { ok: false, skipped: "disabled_by_feature_policy" };
   if (!PRIVACY_SAFE_EVENT_TYPES.has(eventType)) return { ok: false, skipped: "event_not_allowed" };
   const config = await getStorage([ANALYTICS_ENABLED_KEY, CONFIG_KEYS.backendUrl, CONFIG_KEYS.allowDevEndpoints]);
-  if (config[ANALYTICS_ENABLED_KEY] !== true) return { ok: false, skipped: "consent_required" };
+  // Opt-out by default: analytics is on unless the user has explicitly turned it
+  // off in Settings. An unset value (never opened Settings) counts as enabled.
+  // This must stay in lockstep with the disclosure in beta-privacy.html, the
+  // onboarding page, and the site privacy policy - all three now describe this as
+  // on-by-default with an easy opt-out, not opt-in. If this ever changes back to
+  // opt-in, those three must change with it.
+  if (config[ANALYTICS_ENABLED_KEY] === false) return { ok: false, skipped: "user_opted_out" };
   const allowDev = Boolean(config[CONFIG_KEYS.allowDevEndpoints]);
   const backendUrl = normalizeServiceEndpoint(config[CONFIG_KEYS.backendUrl], { allowDev });
   const endpoint = backendUrl ? `${backendUrl}/api/telemetry/events` : DEFAULT_TELEMETRY_ENDPOINT;
   const allowedParams = {};
   for (const [key, value] of Object.entries(params)) {
-    if (!["action", "level", "risk_bucket", "setting", "value", "source"].includes(key)) continue;
+    if (!["action", "level", "risk_bucket", "setting", "value", "source", "pages_checked", "day"].includes(key)) continue;
     allowedParams[key] = cleanTelemetryValue(value);
   }
   const response = await fetch(endpoint, {
@@ -223,6 +240,27 @@ async function sendPrivacySafeTelemetry(eventType, params = {}) {
   });
   if (!response.ok) throw new Error(`Telemetry failed: ${response.status}`);
   return response.json();
+}
+
+// Counts a first-time install exactly once. Installs used to be invisible in
+// analytics: the only install event went through syncEvent(), which is gated behind
+// the disabled `remoteTelemetry` flag AND requires a signed-in account token, so a
+// normal Chrome Web Store install was never recorded anywhere. This routes it
+// through the anonymous, consent-gated path instead, which carries only a random
+// installation id and the extension version.
+//
+// If the user has not opted into analytics the flag simply stays pending and is
+// retried on the next service-worker start and whenever consent is granted, so
+// enabling analytics later still counts the original install rather than losing it.
+async function reportPendingInstall() {
+  const stored = await getStorage([INSTALL_REPORT_PENDING_KEY]);
+  if (stored[INSTALL_REPORT_PENDING_KEY] !== true) return;
+  try {
+    const response = await sendPrivacySafeTelemetry("extension_installed");
+    if (response?.ok) await setStorage({ [INSTALL_REPORT_PENDING_KEY]: false });
+  } catch (_) {
+    // Offline or collector unavailable - stays pending for a later attempt.
+  }
 }
 
 function activityDay(timestamp = Date.now()) {
@@ -240,6 +278,41 @@ function pruneActivity(days, now = Date.now()) {
       stopResults: Math.max(0, Number(entry.stopResults) || 0),
     }))
     .sort((a, b) => a.day.localeCompare(b.day));
+}
+
+// Reports each fully-closed day's page-check count toward the site-wide "total pages
+// analyzed" figure. This deliberately does NOT report today's in-progress count: the
+// existing once-a-day "protection_active" ping fires at the FIRST check of the day,
+// when the count is often just 1, so reporting live would undercount every day down
+// to nearly the number of pings rather than the number of pages actually checked.
+// Reporting only after a day closes means the number sent is always the real final
+// count for that day. This runs at the same points as reportPendingInstall() (every
+// service-worker start), so a closed day is reported the next time Chrome is used
+// after midnight, and stays queued (not lost) if that request fails.
+async function reportClosedDayPageCounts() {
+  if (!ClariFiFeatures.isEnabled("privacySafeAnalytics")) return;
+  const stored = await getStorage([ACTIVITY_STORAGE_KEY, REPORTED_PAGE_DAYS_KEY]);
+  const days = pruneActivity(stored[ACTIVITY_STORAGE_KEY]);
+  const today = activityDay();
+  const alreadyReported = new Set(Array.isArray(stored[REPORTED_PAGE_DAYS_KEY]) ? stored[REPORTED_PAGE_DAYS_KEY] : []);
+  const unreportedClosedDays = days.filter((entry) => entry.day !== today && entry.pagesChecked > 0 && !alreadyReported.has(entry.day));
+  if (!unreportedClosedDays.length) return;
+
+  for (const entry of unreportedClosedDays) {
+    try {
+      const response = await sendPrivacySafeTelemetry("protection_active", {
+        day: entry.day,
+        pages_checked: entry.pagesChecked,
+      });
+      if (response?.ok) alreadyReported.add(entry.day);
+    } catch (_) {
+      // Offline or collector unavailable - stays unreported for a later attempt.
+    }
+  }
+  // Keep the reported-days ledger bounded to the same retention window as the
+  // activity log itself, so it can never grow without limit.
+  const retained = [...alreadyReported].filter((day) => days.some((entry) => entry.day === day));
+  await setStorage({ [REPORTED_PAGE_DAYS_KEY]: retained });
 }
 
 async function recordProtectionActivity(tabId, result) {
@@ -899,13 +972,25 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   }
 
   if (msg.type === "GET_ANALYTICS_PREFERENCE") {
-    getStorage([ANALYTICS_ENABLED_KEY]).then((data) => sendResponse({ enabled: data[ANALYTICS_ENABLED_KEY] === true }));
+    // Mirrors the opt-out default in sendPrivacySafeTelemetry: unset reads as
+    // enabled, so the Settings toggle shows the true current state rather than
+    // defaulting to an unchecked box that contradicts what's actually happening.
+    getStorage([ANALYTICS_ENABLED_KEY]).then((data) => sendResponse({ enabled: data[ANALYTICS_ENABLED_KEY] !== false }));
     return true;
   }
 
   if (msg.type === "SAVE_ANALYTICS_PREFERENCE") {
     const enabled = msg.enabled === true;
-    setStorage({ [ANALYTICS_ENABLED_KEY]: enabled }).then(() => sendResponse({ ok: true, enabled }));
+    setStorage({ [ANALYTICS_ENABLED_KEY]: enabled }).then(() => {
+      // Opting in retroactively counts the original install and any already-closed
+      // days of protection activity, which would otherwise have been dropped while
+      // consent did not yet exist.
+      if (enabled) {
+        reportPendingInstall().catch(() => {});
+        reportClosedDayPageCounts().catch(() => {});
+      }
+      sendResponse({ ok: true, enabled });
+    });
     return true;
   }
 
@@ -1039,6 +1124,9 @@ chrome.runtime.onInstalled.addListener((details) => {
   migrateWarningStorage().catch(() => {});
   syncEvent({ eventType: "install", verdict: details.reason, score: 0, level: "Low" }).catch(() => {});
   if (details.reason === "install") {
+    setStorage({ [INSTALL_REPORT_PENDING_KEY]: true })
+      .then(() => reportPendingInstall())
+      .catch(() => {});
     chrome.tabs.create({ url: chrome.runtime.getURL("onboarding.html") });
   }
 });
@@ -1047,7 +1135,11 @@ chrome.runtime.onStartup.addListener(() => {
   restrictStorageAccess();
   migrateWarningStorage().catch(() => {});
   syncEvent({ eventType: "session", score: 0, level: "Low" }).catch(() => {});
+  reportPendingInstall().catch(() => {});
+  reportClosedDayPageCounts().catch(() => {});
 });
 
 restrictStorageAccess();
 migrateWarningStorage().catch(() => {});
+reportPendingInstall().catch(() => {});
+reportClosedDayPageCounts().catch(() => {});

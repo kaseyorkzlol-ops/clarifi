@@ -35,7 +35,13 @@ assert.match(stop.consequence, /information or money/i);
 
 const extensionDir = path.join(__dirname, "..");
 const manifest = JSON.parse(fs.readFileSync(path.join(extensionDir, "manifest.json"), "utf8"));
-assert.equal(manifest.version, "0.1.44");
+// Assert the shape, not a pinned value: hardcoding the current version made this
+// test fail on every release bump, which says nothing about the warning model.
+assert.match(
+  manifest.version,
+  /^\d{1,4}(?:\.\d{1,5}){1,3}$/,
+  `manifest.version must be a valid Chrome extension version, got "${manifest.version}"`
+);
 assert.ok(manifest.content_scripts[0].js.indexOf("warning-model.js") < manifest.content_scripts[0].js.indexOf("content.js"));
 
 const content = fs.readFileSync(path.join(extensionDir, "content.js"), "utf8");

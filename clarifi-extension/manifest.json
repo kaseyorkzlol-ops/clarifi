@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
-  "name": "ClariFi",
-  "version": "0.1.44",
-  "description": "Pre-click and sensitive-input protection for high-risk browsing moments.",
+  "name": "ClariFi - Scam & Phishing Protection",
+  "version": "0.1.47",
+  "description": "Free Chrome extension that catches scams before you click: phishing, fake CAPTCHAs, scareware, and unsafe payment forms.",
   "homepage_url": "https://clarifihq.com",
   "permissions": [
     "storage"

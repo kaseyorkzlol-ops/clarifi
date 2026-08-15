@@ -1,4 +1,13 @@
 import Image from "next/image";
+import type { Metadata } from "next";
+
+// Account stub with no public content - keep it out of the index so it does not
+// compete with the homepage or waste crawl budget. Mirrored in robots.ts.
+export const metadata: Metadata = {
+  title: "Account",
+  description: "Sign in to manage your ClariFi account.",
+  robots: { index: false, follow: false },
+};
 
 export default function LoginPage() {
   return (

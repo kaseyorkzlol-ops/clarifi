@@ -1,8 +1,24 @@
 import Image from "next/image";
+import type { Metadata } from "next";
+
+// Refetch the live total at most every 5 minutes rather than on every request -
+// this is a slow-moving counter, not something that needs per-request freshness.
+export const revalidate = 300;
 
 const chromeWebStoreUrl =
   process.env.NEXT_PUBLIC_CHROME_WEB_STORE_URL ||
   "https://chromewebstore.google.com/detail/clarifi/ecobdklkmhiegjfddjhimofadfodkohj";
+
+const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || "https://clarifihq.com";
+
+export const metadata: Metadata = {
+  // Overrides the layout template so the homepage keeps a clean, keyword-led
+  // title instead of "... | ClariFi".
+  title: "ClariFi — Scam & Phishing Protection for Chrome",
+  description:
+    "Free Chrome extension that catches scams before you click. ClariFi warns you about phishing logins, fake CAPTCHAs, scareware popups, fake download buttons, and unsafe payment forms.",
+  alternates: { canonical: "/" },
+};
 
 const problemExamples = [
   "Fake CAPTCHA pages asking for notification permission",
@@ -121,9 +137,75 @@ const faqs = [
   }
 ];
 
-export default function HomePage() {
+// Structured data. The FAQ entities are generated from the same `faqs` array the
+// page renders, so the markup can never drift from the visible content.
+//
+// Deliberately omits aggregateRating: the 5.0 rating lives on the Chrome Web Store
+// listing, not on this page. Google requires rating markup to reflect content
+// visible on the page it appears on, so claiming it here would be invalid markup
+// and risks a structured-data manual action.
+const structuredData = {
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "Organization",
+      "@id": `${siteUrl}/#organization`,
+      name: "ClariFi",
+      url: siteUrl,
+      logo: `${siteUrl}/clarifi-logo.png`,
+      email: "kasechang1@gmail.com",
+    },
+    {
+      "@type": "WebSite",
+      "@id": `${siteUrl}/#website`,
+      url: siteUrl,
+      name: "ClariFi",
+      description:
+        "Chrome extension that warns about scams, phishing, and manipulative prompts before you act.",
+      publisher: { "@id": `${siteUrl}/#organization` },
+      inLanguage: "en-US",
+    },
+    {
+      "@type": "SoftwareApplication",
+      "@id": `${siteUrl}/#software`,
+      name: "ClariFi",
+      applicationCategory: "SecurityApplication",
+      applicationSubCategory: "Browser Extension",
+      operatingSystem: "Chrome",
+      url: siteUrl,
+      downloadUrl: chromeWebStoreUrl,
+      installUrl: chromeWebStoreUrl,
+      softwareVersion: "0.1.45",
+      description:
+        "ClariFi is a Chrome extension that detects scam patterns at the moment of action. It warns about phishing login pages, fake CAPTCHA notification traps, scareware popups, fake download and browser-update buttons, suspicious redirects, and unsafe credential or payment forms.",
+      featureList: checks,
+      screenshot: demoScreenshots.map((shot) => `${siteUrl}${shot.src}`),
+      publisher: { "@id": `${siteUrl}/#organization` },
+      offers: {
+        "@type": "Offer",
+        price: "0",
+        priceCurrency: "USD",
+      },
+    },
+    {
+      "@type": "FAQPage",
+      "@id": `${siteUrl}/#faq`,
+      mainEntity: faqs.map((faq) => ({
+        "@type": "Question",
+        name: faq.question,
+        acceptedAnswer: { "@type": "Answer", text: faq.answer },
+      })),
+    },
+  ],
+};
+
+export default async function HomePage() {
   return (
     <main>
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(structuredData) }}
+      />
       <Header />
 
       <section className="hero" id="top">
@@ -272,14 +354,14 @@ export default function HomePage() {
         </div>
         <p className="methodNote">These are local test fixtures for common risk patterns, not a guarantee that ClariFi catches every scam.</p>
 
-        <aside className="tractionCallout" aria-label="Pre-rebrand ClariFi usage">
+        <aside className="tractionCallout" aria-label="Observed ClariFi usage">
           <div>
-            <p className="eyebrow">Earlier ClariFi release</p>
-            <h3>Tested in the real world before the rebrand.</h3>
-            <p>Pre-rebrand usage data, separate from the curated safety checks above.</p>
+            <p className="eyebrow">Observed usage</p>
+            <h3>Thousands of pages analyzed in real browsing.</h3>
+            <p>The earlier 5,000-page milestone predates the current release, so it is not presented as a current platform-wide total.</p>
           </div>
-          <div className="tractionStat"><strong>5,000+</strong><span>pages analyzed during testing</span></div>
-          <div className="tractionStat"><strong>300+</strong><span>users</span></div>
+          <div className="tractionStat"><strong>1,500+</strong><span>pages analyzed in one browser during a recent week</span></div>
+          <div className="tractionStat"><strong>300+</strong><span>users in the earlier release</span></div>
         </aside>
       </section>
 
