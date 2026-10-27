@@ -94,6 +94,31 @@ h1 { margin-top: 22px; font-size: clamp(52px, 7vw, 82px); line-height: .94; lett
   font-size: 12px;
   line-height: 1.45;
 }
+.trustBand {
+  width: min(1120px, calc(100vw - 36px));
+  margin: 0 auto 24px;
+  display: grid;
+  grid-template-columns: minmax(220px, .72fr) minmax(0, 1.28fr);
+  gap: 36px;
+  align-items: center;
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  background: var(--panel);
+  padding: 26px 30px;
+  box-shadow: 0 12px 40px rgba(32, 37, 29, .07);
+}
+.trustIntro > p:last-child {
+  margin-top: 7px;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.5;
+}
+.trustMetrics { display: grid; grid-template-columns: repeat(3, 1fr); }
+.trustMetric { padding: 2px 26px; border-left: 1px solid var(--border); }
+.trustMetric strong, .trustMetric span, .trustMetric small { display: block; }
+.trustMetric strong { font-size: clamp(30px, 4vw, 42px); line-height: 1; letter-spacing: -.04em; }
+.trustMetric span { margin-top: 8px; font-size: 13px; font-weight: 900; }
+.trustMetric small { margin-top: 3px; color: var(--muted); font-size: 11px; line-height: 1.4; }
 .browserWindow { width: 100%; overflow: hidden; border: 1px solid var(--border); border-radius: 14px; background: var(--panel); box-shadow: var(--shadow); transform: translateY(-22px); }
 .browserBar { display: flex; align-items: center; gap: 7px; min-height: 42px; padding: 8px 12px; border-bottom: 1px solid var(--border); background: var(--panel-soft); }
 .browserBar span { width: 9px; height: 9px; border-radius: 50%; background: #aeb7aa; }
@@ -163,6 +188,48 @@ h1 { margin-top: 22px; font-size: clamp(52px, 7vw, 82px); line-height: .94; lett
   font-size: 14px;
   line-height: 1.55;
 }
+.reviewsBand { background: var(--dark); color: #f4f6f1; }
+.reviewsInner { width: min(1120px, calc(100vw - 36px)); margin: 0 auto; padding: 90px 0; }
+.reviewsHeader { display: flex; justify-content: space-between; gap: 48px; align-items: flex-end; }
+.reviewsHeader .sectionHead { margin-bottom: 0; }
+.reviewsHeader .sectionHead > p:last-child { color: #aeb7aa; }
+.reviewStoreLink {
+  flex: 0 0 auto;
+  border-bottom: 1px solid rgba(255,255,255,.3);
+  padding-bottom: 5px;
+  color: #dce8f3;
+  font-size: 13px;
+  font-weight: 800;
+}
+.reviewStoreLink:hover { border-color: #87b9e8; color: #ffffff; }
+.reviewGrid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; margin-top: 38px; }
+.reviewCard {
+  min-height: 275px;
+  display: flex;
+  flex-direction: column;
+  border: 1px solid rgba(255,255,255,.12);
+  border-radius: 14px;
+  background: #20241f;
+  padding: 23px;
+}
+.reviewStars { color: #f4bd50; font-size: 17px; letter-spacing: .12em; }
+.reviewCard blockquote { flex: 1; margin-top: 22px; color: #eef1eb; font-size: 16px; line-height: 1.62; }
+.reviewCard footer { display: flex; align-items: center; gap: 11px; margin-top: 24px; }
+.reviewAvatar {
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  background: #dce8f3;
+  color: #1d3650;
+  font-size: 14px;
+  font-weight: 900;
+}
+.reviewCard footer strong, .reviewCard footer time { display: block; }
+.reviewCard footer strong { font-size: 13px; }
+.reviewCard footer time { margin-top: 3px; color: #aeb7aa; font-size: 11px; }
+.reviewNote { margin-top: 16px; color: #8f998d; font-size: 11px; }
 .privacyBand { background: var(--dark); color: #f4f6f1; }
 .privacyInner { width: min(1120px, calc(100vw - 36px)); margin: 0 auto; padding: 90px 0; display: grid; grid-template-columns: .9fr 1.1fr; gap: 70px; align-items: start; }
 .privacyInner .sectionHead { margin: 0; }
@@ -175,13 +242,6 @@ h1 { margin-top: 22px; font-size: clamp(52px, 7vw, 82px); line-height: .94; lett
 .benchmarkCard strong { font-size: 32px; letter-spacing: -.03em; }
 .benchmarkCard h3 { margin-top: 20px; font-size: 16px; }
 .methodNote { margin-top: 16px; color: var(--muted); font-size: 12px; line-height: 1.55; }
-.tractionCallout { display: grid; grid-template-columns: 1fr auto auto; gap: 34px; align-items: center; margin-top: 36px; border: 1px solid rgba(28, 95, 159, .25); border-radius: 16px; background: #e7f0fb; padding: 24px; }
-.tractionCallout h3 { margin-top: 8px; font-size: 22px; }
-.tractionCallout p:last-child { margin-top: 6px; color: var(--muted); font-size: 13px; }
-.tractionStat { min-width: 120px; padding-left: 28px; border-left: 1px solid rgba(28, 95, 159, .22); }
-.tractionStat strong, .tractionStat span { display: block; }
-.tractionStat strong { font-size: 30px; }
-.tractionStat span { margin-top: 3px; color: var(--muted); font-size: 13px; }
 .betaBand { width: min(1120px, calc(100vw - 36px)); margin: 30px auto 0; display: flex; justify-content: space-between; gap: 40px; align-items: center; border-radius: 20px; background: #1d3650; color: #f4f7fa; padding: 54px; }
 .betaBand > div { max-width: 730px; }
 .betaBand p { color: #c3d0dc; }
@@ -442,6 +502,9 @@ code {
   .checkGrid { grid-template-columns: repeat(2, 1fr); }
   .privacyInner { grid-template-columns: 1fr; gap: 36px; }
   .benchmarkGrid { grid-template-columns: 1fr 1fr; }
+  .trustBand { grid-template-columns: 1fr; gap: 22px; }
+  .trustMetric:first-child { border-left: 0; padding-left: 0; }
+  .reviewGrid { grid-template-columns: 1fr 1fr; }
   .testerHero { grid-template-columns: 1fr; gap: 42px; min-height: auto; }
   .testerPanel { max-width: 680px; }
 }
@@ -449,7 +512,7 @@ code {
 @media (max-width: 660px) {
   .siteHeader { padding-left: 14px; padding-right: 14px; }
   .navCta { display: none; }
-  .hero, .band, .footer, .privacyInner, .betaBand, .testerHero, .testerSteps { width: calc(100vw - 24px); }
+  .hero, .band, .footer, .privacyInner, .reviewsInner, .betaBand, .testerHero, .testerSteps { width: calc(100vw - 24px); }
   .hero { padding-top: 34px; gap: 34px; }
   h1 { font-size: 52px; }
   .fakePage { padding: 20px; min-height: 430px; }
@@ -458,9 +521,12 @@ code {
   .popupCard { position: static; width: 100%; margin-top: 12px; }
   .popupCard h3 { font-size: 28px; }
   .productDemo { min-height: auto; }
-  .tractionCallout { grid-template-columns: 1fr 1fr; gap: 22px; }
-  .tractionCallout > div:first-child { grid-column: 1 / -1; }
-  .tractionStat { min-width: 0; padding-left: 0; border-left: 0; }
+  .trustBand { width: calc(100vw - 24px); padding: 24px 20px; }
+  .trustMetrics { grid-template-columns: 1fr; gap: 18px; }
+  .trustMetric, .trustMetric:first-child { border-top: 1px solid var(--border); border-left: 0; padding: 18px 0 0; }
+  .reviewsHeader { align-items: flex-start; flex-direction: column; gap: 22px; }
+  .reviewGrid { grid-template-columns: 1fr; }
+  .reviewCard { min-height: 0; }
   .betaBand { align-items: flex-start; flex-direction: column; padding: 34px 24px; }
   .testerHero { padding: 42px 0 58px; }
   .testerIntro h1 { font-size: 48px; }

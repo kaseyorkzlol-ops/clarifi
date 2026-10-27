@@ -95,6 +95,57 @@ const privacyPromises = [
   "No raw browsing-history dashboard"
 ];
 
+const tractionMetrics = [
+  {
+    value: "100K+",
+    label: "Pages scanned",
+    detail: "Protected during real-world browsing"
+  },
+  {
+    value: "1K+",
+    label: "Installs",
+    detail: "Across the ClariFi community"
+  },
+  {
+    value: "5.0",
+    label: "Chrome Web Store rating",
+    detail: "Five-star feedback from users"
+  }
+];
+
+const reviews = [
+  {
+    name: "Brianna Smith",
+    date: "September 30, 2026",
+    dateTime: "2026-09-30",
+    quote: "Love the App!"
+  },
+  {
+    name: "Dev Katwala",
+    date: "September 1, 2026",
+    dateTime: "2026-09-01",
+    quote: "ClariFi helped me stay safe from a scary virus that my son downloaded on his computer. Please Download."
+  },
+  {
+    name: "Alan Chen",
+    date: "August 4, 2026",
+    dateTime: "2026-08-04",
+    quote: "super clean - gets the job done and not intrusive at all"
+  },
+  {
+    name: "Toms Armpits",
+    date: "July 6, 2026",
+    dateTime: "2026-07-06",
+    quote: "ClariFi actually explains WHY links are dangerous instead of merely blocking suspicious links. This adds both a transparency and educational aspect."
+  },
+  {
+    name: "Terrence",
+    date: "July 5, 2026",
+    dateTime: "2026-07-05",
+    quote: "Amazing protection so far at least"
+  }
+];
+
 const benchmarks = [
   {
     value: "124",
@@ -140,10 +191,8 @@ const faqs = [
 // Structured data. The FAQ entities are generated from the same `faqs` array the
 // page renders, so the markup can never drift from the visible content.
 //
-// Deliberately omits aggregateRating: the 5.0 rating lives on the Chrome Web Store
-// listing, not on this page. Google requires rating markup to reflect content
-// visible on the page it appears on, so claiming it here would be invalid markup
-// and risks a structured-data manual action.
+// Deliberately omits aggregateRating. The current rating is shown visibly and
+// linked to its source, but rating counts can change independently of this page.
 const structuredData = {
   "@context": "https://schema.org",
   "@graph": [
@@ -239,6 +288,22 @@ export default async function HomePage() {
         </div>
       </section>
 
+      <section className="trustBand" aria-label="ClariFi community milestones">
+        <div className="trustIntro">
+          <p className="eyebrow">Trusted in everyday browsing</p>
+          <p>Growing protection, backed by real usage and Chrome Web Store feedback.</p>
+        </div>
+        <div className="trustMetrics">
+          {tractionMetrics.map((metric) => (
+            <div className="trustMetric" key={metric.label}>
+              <strong>{metric.value}</strong>
+              <span>{metric.label}</span>
+              <small>{metric.detail}</small>
+            </div>
+          ))}
+        </div>
+      </section>
+
       <section className="band problemBand" id="problem">
         <div className="sectionHead wideHead">
           <p className="eyebrow">Risk hides in the next action</p>
@@ -300,6 +365,35 @@ export default async function HomePage() {
         </div>
       </section>
 
+      <section className="reviewsBand" id="reviews">
+        <div className="reviewsInner">
+          <div className="reviewsHeader">
+            <div className="sectionHead">
+              <p className="eyebrow lightEyebrow">Loved on the Chrome Web Store</p>
+              <h2>Protection people notice. Warnings they understand.</h2>
+              <p>Five-star feedback from people using ClariFi to browse with more confidence.</p>
+            </div>
+            <a className="reviewStoreLink" href={chromeWebStoreUrl}>See ClariFi on the Chrome Web Store <span aria-hidden="true">↗</span></a>
+          </div>
+          <div className="reviewGrid">
+            {reviews.map((review) => (
+              <article className="reviewCard" key={`${review.name}-${review.date}`}>
+                <div className="reviewStars" aria-label="5 out of 5 stars">★★★★★</div>
+                <blockquote>“{review.quote}”</blockquote>
+                <footer>
+                  <span className="reviewAvatar" aria-hidden="true">{review.name.charAt(0)}</span>
+                  <div>
+                    <strong>{review.name}</strong>
+                    <time dateTime={review.dateTime}>{review.date}</time>
+                  </div>
+                </footer>
+              </article>
+            ))}
+          </div>
+          <p className="reviewNote">Reviews are quoted from the Chrome Web Store. Capitalization and wording are preserved.</p>
+        </div>
+      </section>
+
       <section className="band" id="transparency">
         <div className="sectionHead">
           <p className="eyebrow">Transparency by design</p>
@@ -354,15 +448,6 @@ export default async function HomePage() {
         </div>
         <p className="methodNote">These are local test fixtures for common risk patterns, not a guarantee that ClariFi catches every scam.</p>
 
-        <aside className="tractionCallout" aria-label="Observed ClariFi usage">
-          <div>
-            <p className="eyebrow">Observed usage</p>
-            <h3>Thousands of pages analyzed in real browsing.</h3>
-            <p>The earlier 5,000-page milestone predates the current release, so it is not presented as a current platform-wide total.</p>
-          </div>
-          <div className="tractionStat"><strong>1,500+</strong><span>pages analyzed in one browser during a recent week</span></div>
-          <div className="tractionStat"><strong>300+</strong><span>users in the earlier release</span></div>
-        </aside>
       </section>
 
       <section className="betaBand" id="beta">
@@ -402,6 +487,7 @@ function Header() {
         <a href="#how-it-works">How it works</a>
         <a href="#checks">What it checks</a>
         <a href="#screenshots">Screenshots</a>
+        <a href="#reviews">Reviews</a>
         <a href="#benchmarks">Benchmarks</a>
         <a href="/privacy">Privacy</a>
         <a href="/support">Support</a>
